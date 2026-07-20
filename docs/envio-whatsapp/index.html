@@ -78,6 +78,24 @@
   .contact .del:hover{color:var(--danger)}
   .empty{text-align:center; color:var(--muted); padding:26px 10px; font-size:14px}
 
+  /* etiquetas / filtros */
+  .filterbar{display:flex; gap:7px; flex-wrap:wrap; margin-bottom:12px}
+  .chip{
+    background:var(--bg); border:1px solid var(--border); color:var(--text);
+    border-radius:20px; padding:5px 12px; font-size:12.5px; cursor:pointer; font-weight:500;
+    display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
+  }
+  .chip:hover{border-color:var(--wa)}
+  .chip.active{background:var(--wa); color:#fff; border-color:var(--wa)}
+  .chip .cc{opacity:.65; font-size:11px}
+  .chip.active .cc{opacity:.85}
+  .tags{display:flex; gap:4px; flex-wrap:wrap; margin-top:4px}
+  .tag-pill{
+    background:rgba(37,211,102,.14); color:var(--wa); border:1px solid rgba(37,211,102,.35);
+    border-radius:12px; padding:1px 8px; font-size:11px; cursor:pointer; font-weight:600;
+  }
+  .tag-pill:hover{background:rgba(37,211,102,.25)}
+
   /* preview */
   .preview-box{
     background:#d9fdd3; color:#111; border-radius:10px; padding:12px 14px;
@@ -138,6 +156,12 @@
       </div>
     </div>
     <div class="hint">Podés escribirlo con espacios, guiones o el <b>+</b>; se limpia solo. Si no ponés código de país, se usa <b id="cc-label">+54</b>.</div>
+    <div class="row" style="margin-top:10px">
+      <div style="flex:1">
+        <label>Etiquetas (opcional, separadas por coma)</label>
+        <input id="in-tags" type="text" placeholder="Ej: pacientes, control" autocomplete="off">
+      </div>
+    </div>
     <div class="row" style="margin-top:12px">
       <button class="btn-primary" style="flex:1" onclick="addContact()">Agregar</button>
     </div>
@@ -147,11 +171,11 @@
       <button class="btn-ghost btn-sm" onclick="downloadTemplate()">⬇️ Descargar plantilla</button>
     </div>
     <input id="excel-input" type="file" accept=".xlsx,.csv" style="display:none" onchange="onExcelPick(event)">
-    <div class="hint">El archivo debe tener una columna con el <b>nombre</b> y otra con el <b>número</b> (por ejemplo encabezados "Nombre" y "Teléfono"). Acepta <b>.xlsx</b> y <b>.csv</b>. Si no sabés cómo armarlo, bajá la <b>plantilla</b> y completala.</div>
+    <div class="hint">El archivo debe tener una columna con el <b>nombre</b> y otra con el <b>número</b> (encabezados "Nombre" y "Teléfono"), y opcionalmente una de <b>Etiqueta</b> para agrupar. Acepta <b>.xlsx</b> y <b>.csv</b>. Si no sabés cómo armarlo, bajá la <b>plantilla</b> y completala.</div>
 
     <div id="bulk-area" style="display:none; margin-top:14px">
-      <label>Pegá varios contactos (uno por línea: <i>Nombre, número</i>)</label>
-      <textarea id="bulk-text" placeholder="María García, +54 9 341 5551234&#10;Juan Pérez, 3415559876&#10;+54 9 11 44445555"></textarea>
+      <label>Pegá varios contactos (uno por línea: <i>Nombre, número, etiqueta</i>)</label>
+      <textarea id="bulk-text" placeholder="María García, +54 9 341 5551234, pacientes&#10;Juan Pérez, 3415559876, familiares&#10;+54 9 11 44445555"></textarea>
       <div class="row" style="margin-top:8px">
         <button class="btn-dark btn-sm" onclick="importBulk()">Importar</button>
         <button class="btn-ghost btn-sm" onclick="openBulk()">Cancelar</button>
@@ -162,6 +186,7 @@
   <!-- CONTACTOS -->
   <div class="card">
     <h2>👥 Contactos <span class="badge" id="count-badge">0</span></h2>
+    <div class="filterbar" id="filterbar" style="display:none"></div>
     <div class="toolbar">
       <button class="btn-ghost btn-sm" onclick="selectAll(true)">Seleccionar todos</button>
       <button class="btn-ghost btn-sm" onclick="selectAll(false)">Ninguno</button>
@@ -169,7 +194,8 @@
       <span class="muted" id="sel-count">0 seleccionados</span>
     </div>
     <div class="contact-list" id="contact-list"></div>
-    <div style="margin-top:10px; display:flex; justify-content:flex-end">
+    <div style="margin-top:10px; display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap">
+      <button class="btn-ghost btn-sm" onclick="tagSelected()">🏷️ Etiquetar seleccionados</button>
       <button class="btn-danger btn-sm" onclick="clearAll()">🗑️ Borrar todos</button>
     </div>
   </div>
@@ -244,15 +270,17 @@
 
 <script>
 const DEFAULT_CC = "54"; // Argentina. Cambialo si usás otro país.
-let contacts = [];       // {id, name, num, sel}
+let contacts = [];       // {id, name, num, tags:[], sel}
 let queue = [], qi = 0;  // cola de envío
 let attachBlob = null, attachURL = "", attachName = ""; // imagen adjunta (en memoria)
+let activeTag = null;    // filtro activo: null=todos, "__none__"=sin etiqueta, o una etiqueta
 
 /* ---------- persistencia ---------- */
 function load(){
   try{ contacts = JSON.parse(localStorage.getItem("wa_contacts")||"[]"); }
   catch(e){ contacts = []; }
   if(!Array.isArray(contacts)) contacts = [];
+  contacts.forEach(c=>{ if(!Array.isArray(c.tags)) c.tags = []; }); // migrar datos viejos
 }
 function save(){ localStorage.setItem("wa_contacts", JSON.stringify(contacts)); }
 
@@ -269,6 +297,16 @@ function cleanNumber(raw){
 function prettyNum(n){ return "+" + n; }
 function uid(){ return "c" + Date.now().toString(36) + Math.floor(Math.random()*1e4).toString(36); }
 function esc(s){ return (s||"").replace(/[<>&]/g, c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c])); }
+function jsStr(s){ return (s||"").replace(/\\/g,"\\\\").replace(/'/g,"\\'"); }
+function parseTags(str){
+  if(!str) return [];
+  const out = [];
+  (""+str).split(/[,;/]/).forEach(t=>{
+    t = t.trim().replace(/["']/g,"");            // sin comillas para evitar problemas
+    if(t && !out.some(x=>x.toLowerCase()===t.toLowerCase())) out.push(t);
+  });
+  return out;
+}
 
 function toast(msg){
   const t = document.getElementById("toast");
@@ -283,10 +321,12 @@ function addContact(){
   if(!numRaw){ toast("Poné un número"); return; }
   const num = cleanNumber(numRaw);
   if(num.length < 8){ toast("Número demasiado corto"); return; }
-  contacts.push({ id:uid(), name: name || prettyNum(num), num, sel:true });
+  const tags = parseTags(document.getElementById("in-tags").value);
+  contacts.push({ id:uid(), name: name || prettyNum(num), num, tags, sel:true });
   save(); render();
   document.getElementById("in-name").value = "";
   document.getElementById("in-num").value = "";
+  document.getElementById("in-tags").value = "";
   document.getElementById("in-name").focus();
   toast("Contacto agregado ✓");
 }
@@ -300,13 +340,14 @@ function importBulk(){
   let added = 0;
   for(let line of lines){
     line = line.trim(); if(!line) continue;
-    let name = "", numRaw = "";
+    let name = "", numRaw = "", tagsRaw = "";
     const parts = line.split(/[,;\t]/);
-    if(parts.length >= 2){ name = parts[0].trim(); numRaw = parts.slice(1).join(" ").trim(); }
+    if(parts.length >= 3){ name = parts[0].trim(); numRaw = parts[1].trim(); tagsRaw = parts.slice(2).join(",").trim(); }
+    else if(parts.length === 2){ name = parts[0].trim(); numRaw = parts[1].trim(); }
     else { numRaw = line; }
     const num = cleanNumber(numRaw);
     if(num.length < 8) continue;
-    contacts.push({ id:uid(), name: name || prettyNum(num), num, sel:true });
+    contacts.push({ id:uid(), name: name || prettyNum(num), num, tags: parseTags(tagsRaw), sel:true });
     added++;
   }
   save(); render();
@@ -469,36 +510,39 @@ function parseSheet(xml, shared){
 // --- detectar columnas nombre/número e importar ---
 function importRows(rows){
   if(!rows || !rows.length) return 0;
-  let start = 0, nameCol = -1, numCol = -1;
+  let start = 0, nameCol = -1, numCol = -1, tagCol = -1;
   const header = (rows[0]||[]).map(x=>(x||"").toString().toLowerCase());
   header.forEach((h,i)=>{
     if(numCol<0 && /(n[uú]mero|tel[eé]fono|tel\b|cel|whats|phone|m[oó]vil|movil|celular)/.test(h)) numCol=i;
     if(nameCol<0 && /(nombre|name|apellido|contacto|cliente|paciente|persona)/.test(h)) nameCol=i;
+    if(tagCol<0 && /(etiqueta|grupo|tag|categor[ií]a|lista)/.test(h)) tagCol=i;
   });
-  if(nameCol>=0 || numCol>=0) start = 1; // había fila de encabezado
+  if(nameCol>=0 || numCol>=0 || tagCol>=0) start = 1; // había fila de encabezado
   let added = 0;
   for(let r=start; r<rows.length; r++){
     const row = rows[r]; if(!row || !row.length) continue;
     let name = nameCol>=0 ? (row[nameCol]||"").toString().trim() : "";
     let numRaw = numCol>=0 ? (row[numCol]||"").toString().trim() : "";
+    const tags = tagCol>=0 ? parseTags(row[tagCol]) : [];
     if(!numRaw){ // buscar la celda que más parezca un teléfono
       let best="", bestLen=0;
       row.forEach((cell,i)=>{
-        if(i===nameCol) return;
+        if(i===nameCol || i===tagCol) return;
         const digits=(cell||"").toString().replace(/\D/g,"");
         if(digits.length>=8 && digits.length<=15 && digits.length>bestLen){ best=cell; bestLen=digits.length; }
       });
       numRaw = best;
     }
-    if(!name){ // primera celda con letras que no sea el número
+    if(!name){ // primera celda con letras que no sea el número ni la etiqueta
       for(let i=0;i<row.length;i++){
+        if(i===tagCol) continue;
         const cell=(row[i]||"").toString().trim();
         if(cell && cell!==numRaw && /[a-zA-ZáéíóúñÁÉÍÓÚÑ]/.test(cell)){ name=cell; break; }
       }
     }
     const num = cleanNumber(numRaw);
     if(num.length < 8) continue;
-    contacts.push({ id:uid(), name: name || prettyNum(num), num, sel:true });
+    contacts.push({ id:uid(), name: name || prettyNum(num), num, tags, sel:true });
     added++;
   }
   if(added){ save(); render(); }
@@ -511,9 +555,9 @@ function crc32(b){ let c=0xFFFFFFFF; for(let i=0;i<b.length;i++) c = _CRC[(c^b[i
 function xmlEsc(s){ return (s||"").replace(/[<>&"]/g, c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c])); }
 function sheetXml(){
   const rows = [
-    ["Nombre","Teléfono"],
-    ["María García","+54 9 341 555 1234"],
-    ["Juan Pérez","+54 9 11 5555 6789"],
+    ["Nombre","Teléfono","Etiqueta"],
+    ["María García","+54 9 341 555 1234","pacientes"],
+    ["Juan Pérez","+54 9 11 5555 6789","familiares"],
   ];
   let body = "";
   rows.forEach((r,ri)=>{
@@ -572,15 +616,72 @@ function downloadTemplate(){
   }catch(err){ console.error(err); toast("No se pudo generar la plantilla"); }
 }
 
-/* ---------- selección ---------- */
+/* ---------- selección y etiquetas ---------- */
 function toggleSel(id){
   const c = contacts.find(c=>c.id===id); if(c){ c.sel=!c.sel; save(); updateSelCount(); updatePreview(); }
 }
-function selectAll(v){ contacts.forEach(c=>c.sel=v); save(); render(); }
+function selectAll(v){
+  if(v) visibleContacts().forEach(c=>c.sel=true);   // "todos" = los que se ven (según filtro)
+  else  contacts.forEach(c=>c.sel=false);           // "ninguno" = limpia TODA la selección
+  save(); render();
+}
 function selectedContacts(){ return contacts.filter(c=>c.sel); }
 function updateSelCount(){
   const n = selectedContacts().length;
   document.getElementById("sel-count").textContent = n + " seleccionado" + (n===1?"":"s");
+}
+
+// --- etiquetas / filtros ---
+function allTags(){
+  const map = new Map(); // minúscula -> como se escribió
+  contacts.forEach(c=>(c.tags||[]).forEach(t=>{ const k=t.toLowerCase(); if(!map.has(k)) map.set(k,t); }));
+  return [...map.values()].sort((a,b)=>a.localeCompare(b,'es'));
+}
+function hasTag(c, tag){ return (c.tags||[]).some(t=>t.toLowerCase()===tag.toLowerCase()); }
+function visibleContacts(){
+  if(activeTag===null) return contacts;
+  if(activeTag==="__none__") return contacts.filter(c=>!c.tags || !c.tags.length);
+  return contacts.filter(c=>hasTag(c, activeTag));
+}
+function setFilter(tag){ activeTag = tag; render(); }
+function editTags(id){
+  const c = contacts.find(x=>x.id===id); if(!c) return;
+  const res = prompt("Etiquetas de "+c.name+" (separadas por coma):", (c.tags||[]).join(", "));
+  if(res===null) return;
+  c.tags = parseTags(res);
+  if(activeTag && activeTag!=="__none__" && !hasTag(c, activeTag)) activeTag = null; // evita que "desaparezca"
+  save(); render();
+}
+function tagSelected(){
+  const sel = selectedContacts();
+  if(!sel.length){ toast("No hay contactos seleccionados"); return; }
+  const res = prompt("Etiqueta para agregar a los "+sel.length+" contacto(s) seleccionados:", "");
+  if(res===null) return;
+  const tags = parseTags(res);
+  if(!tags.length){ toast("Escribí una etiqueta"); return; }
+  sel.forEach(c=>{
+    if(!Array.isArray(c.tags)) c.tags=[];
+    tags.forEach(t=>{ if(!hasTag(c,t)) c.tags.push(t); });
+  });
+  save(); render();
+  toast('Etiqueta agregada a '+sel.length+' contacto(s) ✓');
+}
+function renderFilterBar(){
+  const bar = document.getElementById("filterbar");
+  const tags = allTags();
+  if(!tags.length){ bar.style.display="none"; bar.innerHTML=""; return; }
+  bar.style.display = "flex";
+  const untagged = contacts.filter(c=>!c.tags || !c.tags.length).length;
+  let html = `<span class="chip ${activeTag===null?'active':''}" onclick="setFilter(null)">Todos <span class="cc">${contacts.length}</span></span>`;
+  tags.forEach(t=>{
+    const n = contacts.filter(c=>hasTag(c,t)).length;
+    const act = (activeTag && activeTag!=="__none__" && activeTag.toLowerCase()===t.toLowerCase());
+    html += `<span class="chip ${act?'active':''}" onclick="setFilter('${jsStr(t)}')">${esc(t)} <span class="cc">${n}</span></span>`;
+  });
+  if(untagged){
+    html += `<span class="chip ${activeTag==='__none__'?'active':''}" onclick="setFilter('__none__')">Sin etiqueta <span class="cc">${untagged}</span></span>`;
+  }
+  bar.innerHTML = html;
 }
 
 /* ---------- mensaje ---------- */
@@ -617,16 +718,22 @@ function render(){
   const list = document.getElementById("contact-list");
   document.getElementById("count-badge").textContent = contacts.length;
   document.getElementById("cc-label").textContent = "+"+DEFAULT_CC;
+  renderFilterBar();
+  const vis = visibleContacts();
   if(!contacts.length){
     list.innerHTML = '<div class="empty">Todavía no agregaste contactos.<br>Agregalos arriba o pegá una lista.</div>';
+  } else if(!vis.length){
+    list.innerHTML = '<div class="empty">No hay contactos con esta etiqueta.</div>';
   } else {
-    list.innerHTML = contacts.map(c=>`
+    list.innerHTML = vis.map(c=>`
       <div class="contact">
         <input type="checkbox" ${c.sel?"checked":""} onchange="toggleSel('${c.id}')">
         <div class="info">
           <div class="name">${esc(c.name)}</div>
           <div class="num">${esc(prettyNum(c.num))}</div>
+          ${(c.tags&&c.tags.length)?`<div class="tags">${c.tags.map(t=>`<span class="tag-pill" title="Filtrar por ${esc(t)}" onclick="setFilter('${jsStr(t)}')">${esc(t)}</span>`).join("")}</div>`:""}
         </div>
+        <button class="del" title="Editar etiquetas" onclick="editTags('${c.id}')" style="font-size:15px">🏷️</button>
         <button class="del" title="Eliminar" onclick="delContact('${c.id}')">✕</button>
       </div>`).join("");
   }
