@@ -139,9 +139,14 @@
     </div>
     <div class="hint">Podés escribirlo con espacios, guiones o el <b>+</b>; se limpia solo. Si no ponés código de país, se usa <b id="cc-label">+54</b>.</div>
     <div class="row" style="margin-top:12px">
-      <button class="btn-primary" style="flex:2" onclick="addContact()">Agregar</button>
-      <button class="btn-ghost btn-sm" style="flex:1" onclick="openBulk()">Pegar lista ▾</button>
+      <button class="btn-primary" style="flex:1" onclick="addContact()">Agregar</button>
     </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn-ghost btn-sm" onclick="openBulk()">📋 Pegar lista</button>
+      <button class="btn-ghost btn-sm" onclick="document.getElementById('excel-input').click()">📄 Cargar Excel / CSV</button>
+    </div>
+    <input id="excel-input" type="file" accept=".xlsx,.csv" style="display:none" onchange="onExcelPick(event)">
+    <div class="hint">El archivo debe tener una columna con el <b>nombre</b> y otra con el <b>número</b> (por ejemplo encabezados "Nombre" y "Teléfono"). Acepta <b>.xlsx</b> y <b>.csv</b>.</div>
 
     <div id="bulk-area" style="display:none; margin-top:14px">
       <label>Pegá varios contactos (uno por línea: <i>Nombre, número</i>)</label>
@@ -316,6 +321,187 @@ function delContact(id){
 function clearAll(){
   if(!contacts.length) return;
   if(confirm("¿Borrar TODOS los contactos guardados?")){ contacts=[]; save(); render(); }
+}
+
+/* ---------- importar Excel / CSV ---------- */
+async function onExcelPick(e){
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const fname = f.name.toLowerCase();
+  try{
+    let rows;
+    if(fname.endsWith(".csv")){
+      rows = parseCSV(await f.text());
+    } else if(fname.endsWith(".xlsx")){
+      rows = await parseXlsx(f);
+    } else {
+      toast("Guardá el archivo como .xlsx o .csv"); e.target.value=""; return;
+    }
+    const added = importRows(rows);
+    e.target.value = "";
+    toast(added ? (added + " contacto(s) importados del archivo ✓") : "No encontré números válidos en el archivo");
+  }catch(err){
+    console.error(err);
+    e.target.value = "";
+    toast(/soporta/.test(err.message) ? err.message : "No se pudo leer el archivo. Probá guardarlo como .csv");
+  }
+}
+
+// --- CSV ---
+function parseCSV(text){
+  const lines = text.split(/\r?\n/).filter(l=>l.trim().length);
+  if(!lines.length) return [];
+  const sample = lines[0];
+  const sep = (sample.split(";").length > sample.split(",").length) ? ";" : ",";
+  return lines.map(l=>splitCsvLine(l, sep));
+}
+function splitCsvLine(line, sep){
+  const out=[]; let cur="", q=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(q){
+      if(ch === '"'){ if(line[i+1]==='"'){ cur+='"'; i++; } else q=false; }
+      else cur+=ch;
+    } else if(ch === '"'){ q=true; }
+    else if(ch === sep){ out.push(cur); cur=""; }
+    else cur+=ch;
+  }
+  out.push(cur);
+  return out.map(s=>s.trim());
+}
+
+// --- XLSX (sin librerías: ZIP + DecompressionStream + XML) ---
+async function parseXlsx(file){
+  if(typeof DecompressionStream === "undefined")
+    throw new Error("Tu navegador no soporta leer .xlsx directamente; guardá el archivo como .csv");
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const entries = readZip(buf);
+  const shared = entries["xl/sharedStrings.xml"]
+    ? parseSharedStrings(await getEntryText(buf, entries["xl/sharedStrings.xml"])) : [];
+  const sheetKey = Object.keys(entries)
+    .filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/i.test(n))
+    .sort()[0];
+  if(!sheetKey) throw new Error("No se encontró ninguna hoja en el Excel");
+  return parseSheet(await getEntryText(buf, entries[sheetKey]), shared);
+}
+function readZip(buf){
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let eocd = -1;
+  for(let i=buf.length-22; i>=0; i--){ if(dv.getUint32(i,true) === 0x06054b50){ eocd=i; break; } }
+  if(eocd < 0) throw new Error("El archivo no es un .xlsx válido");
+  const count = dv.getUint16(eocd+10, true);
+  let off = dv.getUint32(eocd+16, true);
+  const entries = {};
+  for(let i=0;i<count;i++){
+    if(dv.getUint32(off,true) !== 0x02014b50) break;
+    const method   = dv.getUint16(off+10, true);
+    const compSize = dv.getUint32(off+20, true);
+    const nameLen  = dv.getUint16(off+28, true);
+    const extraLen = dv.getUint16(off+30, true);
+    const commLen  = dv.getUint16(off+32, true);
+    const localOff = dv.getUint32(off+42, true);
+    const name = new TextDecoder().decode(buf.subarray(off+46, off+46+nameLen));
+    entries[name] = { method, compSize, localOff };
+    off += 46 + nameLen + extraLen + commLen;
+  }
+  return entries;
+}
+async function getEntryText(buf, ent){
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if(dv.getUint32(ent.localOff, true) !== 0x04034b50) throw new Error("Cabecera ZIP inválida");
+  const nameLen  = dv.getUint16(ent.localOff+26, true);
+  const extraLen = dv.getUint16(ent.localOff+28, true);
+  const dataStart = ent.localOff + 30 + nameLen + extraLen;
+  const comp = buf.subarray(dataStart, dataStart + ent.compSize);
+  let raw;
+  if(ent.method === 0) raw = comp;
+  else if(ent.method === 8){
+    const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    raw = new Uint8Array(await new Response(stream).arrayBuffer());
+  } else throw new Error("Compresión no soportada en el Excel");
+  return new TextDecoder("utf-8").decode(raw);
+}
+function parseSharedStrings(xml){
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const sis = doc.getElementsByTagName("si");
+  const out = [];
+  for(let i=0;i<sis.length;i++){
+    const ts = sis[i].getElementsByTagName("t");
+    let s = ""; for(let j=0;j<ts.length;j++) s += ts[j].textContent;
+    out.push(s);
+  }
+  return out;
+}
+function colToIndex(letters){
+  let n=0; for(let i=0;i<letters.length;i++) n = n*26 + (letters.charCodeAt(i)-64);
+  return n-1;
+}
+function parseSheet(xml, shared){
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const rowEls = doc.getElementsByTagName("row");
+  const rows = [];
+  for(let r=0;r<rowEls.length;r++){
+    const cells = rowEls[r].getElementsByTagName("c");
+    const arr = [];
+    for(let k=0;k<cells.length;k++){
+      const c = cells[k];
+      const ref = c.getAttribute("r") || "";
+      const col = colToIndex(ref.replace(/[0-9]/g,"") || "A");
+      const t = c.getAttribute("t");
+      let val = "";
+      if(t === "inlineStr"){
+        const ts = c.getElementsByTagName("t");
+        for(let j=0;j<ts.length;j++) val += ts[j].textContent;
+      } else {
+        const vs = c.getElementsByTagName("v");
+        const raw = vs.length ? vs[0].textContent : "";
+        val = (t === "s") ? (shared[parseInt(raw,10)] || "") : raw;
+      }
+      arr[col] = val;
+    }
+    for(let i=0;i<arr.length;i++) if(arr[i]===undefined) arr[i]="";
+    rows.push(arr);
+  }
+  return rows;
+}
+
+// --- detectar columnas nombre/número e importar ---
+function importRows(rows){
+  if(!rows || !rows.length) return 0;
+  let start = 0, nameCol = -1, numCol = -1;
+  const header = (rows[0]||[]).map(x=>(x||"").toString().toLowerCase());
+  header.forEach((h,i)=>{
+    if(numCol<0 && /(n[uú]mero|tel[eé]fono|tel\b|cel|whats|phone|m[oó]vil|movil|celular)/.test(h)) numCol=i;
+    if(nameCol<0 && /(nombre|name|apellido|contacto|cliente|paciente|persona)/.test(h)) nameCol=i;
+  });
+  if(nameCol>=0 || numCol>=0) start = 1; // había fila de encabezado
+  let added = 0;
+  for(let r=start; r<rows.length; r++){
+    const row = rows[r]; if(!row || !row.length) continue;
+    let name = nameCol>=0 ? (row[nameCol]||"").toString().trim() : "";
+    let numRaw = numCol>=0 ? (row[numCol]||"").toString().trim() : "";
+    if(!numRaw){ // buscar la celda que más parezca un teléfono
+      let best="", bestLen=0;
+      row.forEach((cell,i)=>{
+        if(i===nameCol) return;
+        const digits=(cell||"").toString().replace(/\D/g,"");
+        if(digits.length>=8 && digits.length<=15 && digits.length>bestLen){ best=cell; bestLen=digits.length; }
+      });
+      numRaw = best;
+    }
+    if(!name){ // primera celda con letras que no sea el número
+      for(let i=0;i<row.length;i++){
+        const cell=(row[i]||"").toString().trim();
+        if(cell && cell!==numRaw && /[a-zA-ZáéíóúñÁÉÍÓÚÑ]/.test(cell)){ name=cell; break; }
+      }
+    }
+    const num = cleanNumber(numRaw);
+    if(num.length < 8) continue;
+    contacts.push({ id:uid(), name: name || prettyNum(num), num, sel:true });
+    added++;
+  }
+  if(added){ save(); render(); }
+  return added;
 }
 
 /* ---------- selección ---------- */
