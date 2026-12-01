@@ -3,8 +3,8 @@
    CONFIGURACIÓN — datos de tu proyecto Supabase
    (Supabase → Settings → API → "Project URL" y "anon public" key)
    ========================================================================= */
-const SUPABASE_URL = "https://wwibmxxjqbtxmaglhopu.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wpY9IoQFnOYSsi1vViCKAA_1s06wMhl";
+const SUPABASE_URL = "https://zcqcrcyorairoxfalrpj.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_B3ARHtZRVice2EaKkbNMkw_M2wp9hDn";
 /* ========================================================================= */
 
 const I = window.Interprete;
@@ -17,7 +17,7 @@ let tipoCat = "Egreso";           // qué muestran las barras por categoría
 let filtroMov = "todos", busqueda = "";
 let mesComp = null;               // mes resaltado en la comparación
 // Qué partes de la base ya están instaladas (se comprueba al entrar).
-const cap = { extras: false, grupos: false };
+const cap = { base: true, extras: false, grupos: false };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -109,7 +109,7 @@ async function entrar(user) {
   mostrarPantalla("app");
   $("vista").innerHTML = `<div class="vacio" style="padding-top:30vh">Cargando…</div>`;
   await comprobarBase();
-  await Promise.all([cargarMovimientos(true), cap.grupos ? cargarGrupos(true) : null]);
+  await Promise.all([cap.base ? cargarMovimientos(true) : null, cap.grupos ? cargarGrupos(true) : null]);
   render();
   let inv = null;
   try { inv = sessionStorage.getItem("bp-unirme"); sessionStorage.removeItem("bp-unirme"); } catch (e) {}
@@ -118,11 +118,14 @@ async function entrar(user) {
 
 // Comprueba si ya se corrió la actualización del SQL (comprobantes y grupos).
 async function comprobarBase() {
-  const [a, b] = await Promise.all([
+  const [a, b, c] = await Promise.all([
     sb.from("movimientos").select("origen,comprobante").limit(1),
-    sb.from("grupos").select("id").limit(1)
+    sb.from("grupos").select("id").limit(1),
+    sb.from("movimientos").select("id").limit(1)
   ]);
   cap.extras = !a.error; cap.grupos = !b.error;
+  // Base recién creada: todavía no existe ni la tabla principal.
+  cap.base = !c.error || /Failed to fetch|NetworkError|Load failed/i.test(c.error.message || "");
 }
 
 // ------------------------------------------------------- Login / registro
@@ -207,7 +210,9 @@ A.mes = t => { mesActual.setMonth(mesActual.getMonth() + Number(t.dataset.d)); m
 
 function render() {
   const v = { inicio: vistaInicio, movs: vistaMovs, grupos: vistaGrupos, grupo: vistaGrupo, mas: vistaMas }[vista] || vistaInicio;
-  $("vista").innerHTML = v();
+  $("vista").innerHTML = cap.base ? v()
+    : `<header class="top"><h1>Billetera</h1></header>${tarjetaBase("la app")}
+       <div class="acciones-fila"><button class="btn sec" data-a="cerrarSesion">Cerrar sesión</button></div>`;
   ["inicio", "movs", "grupos", "mas"].forEach(n => $("nav-" + n).classList.toggle("on", vista === n || (n === "grupos" && vista === "grupo")));
 }
 const selectorMes = () => `<div class="mes">
@@ -367,6 +372,7 @@ A.copiarSQL = async t => {
 };
 A.recomprobar = async () => {
   await comprobarBase();
+  if (cap.base) await cargarMovimientos(true);
   if (cap.grupos) await cargarGrupos(true);
   render();
   toast(cap.extras && cap.grupos ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
