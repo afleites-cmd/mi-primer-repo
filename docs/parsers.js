@@ -199,6 +199,10 @@
       .replace(/([a-z]),/g, "$1 ").replace(/\.(\s|$)/g, " ").replace(/\s+/g, " ").trim();
     if (!t) return null;
     const esIngreso = RE_INGRESO.test(t);
+    // "20 dólares", "USD 20", "u$s 20": el movimiento queda en dólares.
+    let moneda = "ARS";
+    t = t.replace(/u\$s|us\$/g, " dolares ");
+    if (/\b(dolares|dolar|usd)\b/.test(t)) { moneda = "USD"; t = t.replace(/\b(dolares|dolar|usd)\b/g, " pesos "); }
     t = t.replace(/\ben \d{1,2} cuotas?\b/g, " ");
     const f = extraerFechaHablada(t, hoy);
     const tokens = f.resto.split(" ").filter(Boolean);
@@ -222,7 +226,8 @@
       descripcion: descripcion || (esIngreso ? "Ingreso" : "Gasto"),
       monto: elegida.valor,
       categoria,
-      fecha: f.fecha || isoDe(hoy)
+      fecha: f.fecha || isoDe(hoy),
+      moneda
     };
   }
 
@@ -441,8 +446,9 @@
         categoria: esCargo ? "Impuestos" : adivinarCategoria(desc, o.categorias),
         tipo: "Egreso",
         moneda: usd ? "USD" : "ARS",
+        credito: negativo || (esPago && !esCargo),
         incluir: !negativo && !usd && !(esPago && !esCargo),
-        nota: usd ? "En dólares (exterior)" : (negativo || (esPago && !esCargo)) ? "Pago o devolución" : ""
+        nota: (negativo || (esPago && !esCargo)) ? "Pago o devolución" : usd ? "En dólares" : ""
       };
       res.push(item);
     });

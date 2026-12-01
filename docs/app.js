@@ -17,7 +17,7 @@ let tipoCat = "Egreso";           // qué muestran las barras por categoría
 let filtroMov = "todos", busqueda = "";
 let mesComp = null;               // mes resaltado en la comparación
 // Qué partes de la base ya están instaladas (se comprueba al entrar).
-const cap = { base: true, extras: false, grupos: false };
+const cap = { base: true, extras: false, grupos: false, moneda: false };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -25,6 +25,16 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&a
 const dec = n => ({ minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
 const fmt = n => { n = Number(n) || 0; return (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("es-AR", dec(n)); };
 const numTxt = n => (n == null || isNaN(n)) ? "" : Number(n).toLocaleString("es-AR", dec(Number(n)));
+// Moneda de un movimiento y formato según la moneda.
+const mon = m => (m && m.moneda === "USD") ? "USD" : "ARS";
+const fmtM = (n, moneda) => moneda === "USD"
+  ? ((Number(n) || 0) < 0 ? "−" : "") + "US$ " + Math.abs(Number(n) || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  : fmt(n);
+let monedaVista = "ARS";          // qué moneda muestran los totales y gráficos del inicio
+const fmtV = n => fmtM(n, monedaVista);
+const hayUSD = () => movimientos.some(m => mon(m) === "USD");
+// "$1.000 y US$ 20" a partir de { ARS: 1000, USD: 20 }
+const dosMonedas = t => [t.ARS ? fmt(t.ARS) : "", t.USD ? fmtM(t.USD, "USD") : ""].filter(Boolean).join(" y ") || fmt(0);
 const hoyISO = () => I.isoDe(new Date());
 const fechaDe = iso => new Date(iso + "T00:00:00");
 const nombreMes = (d, largo) => d.toLocaleDateString("es-AR", largo ? { month: "long", year: "numeric" } : { month: "short" }).replace(".", "").replace(/^./, c => c.toUpperCase());
@@ -118,12 +128,13 @@ async function entrar(user) {
 
 // Comprueba si ya se corrió la actualización del SQL (comprobantes y grupos).
 async function comprobarBase() {
-  const [a, b, c] = await Promise.all([
+  const [a, b, c, d] = await Promise.all([
     sb.from("movimientos").select("origen,comprobante").limit(1),
     sb.from("grupos").select("id").limit(1),
-    sb.from("movimientos").select("id").limit(1)
+    sb.from("movimientos").select("id").limit(1),
+    sb.from("movimientos").select("moneda").limit(1)
   ]);
-  cap.extras = !a.error; cap.grupos = !b.error;
+  cap.extras = !a.error; cap.grupos = !b.error; cap.moneda = !d.error;
   // Base recién creada: todavía no existe ni la tabla principal.
   cap.base = !c.error || /Failed to fetch|NetworkError|Load failed/i.test(c.error.message || "");
   cap.detalle = c.error ? (c.error.message || "") + (c.error.code ? " [" + c.error.code + "]" : "") : "";
@@ -226,25 +237,29 @@ function filaMov(m) {
     <span class="ico">${emojiDe(m)}</span>
     <span class="txt"><b>${esc(m.descripcion || m.categoria || "Sin descripción")}</b>
       <small>${esc(m.categoria || "Otros")}${m.comprobante ? " · 📎" : ""}</small></span>
-    <span class="monto num ${ing ? "pos" : ""}">${ing ? "+" : "−"}${fmt(m.monto)}</span></button>`;
+    <span class="monto num ${ing ? "pos" : ""}">${ing ? "+" : "−"}${fmtM(m.monto, mon(m))}</span></button>`;
 }
 
 // ---- Inicio
 function vistaInicio() {
   const lista = delMes();
   let ing = 0, egr = 0; const tot = {};
-  lista.forEach(m => {
+  if (monedaVista === "USD" && !hayUSD()) monedaVista = "ARS";
+  lista.filter(m => mon(m) === monedaVista).forEach(m => {
     const v = parseFloat(m.monto) || 0;
     if (m.tipo === "Ingreso") ing += v; else egr += v;
     if (m.tipo === tipoCat) { const c = m.categoria || "Otros"; tot[c] = (tot[c] || 0) + v; }
   });
   return `<header class="top"><h1>Billetera</h1>${selectorMes()}</header>
+    ${hayUSD() ? `<div class="seg" style="margin-top:12px">
+      <button class="${monedaVista === "ARS" ? "on" : ""}" data-a="monedaVista" data-m="ARS">$ Pesos</button>
+      <button class="${monedaVista === "USD" ? "on" : ""}" data-a="monedaVista" data-m="USD">US$ Dólares</button></div>` : ""}
     <section class="hero">
-      <div class="lbl">Balance del mes</div>
-      <div class="balance num">${fmt(ing - egr)}</div>
+      <div class="lbl">Balance del mes${monedaVista === "USD" ? " en dólares" : ""}</div>
+      <div class="balance num">${fmtV(ing - egr)}</div>
       <div class="dos">
-        <div><span class="lbl">↑ Ingresos</span><b class="num">${fmt(ing)}</b></div>
-        <div><span class="lbl">↓ Egresos</span><b class="num">${fmt(egr)}</b></div>
+        <div><span class="lbl">↑ Ingresos</span><b class="num">${fmtV(ing)}</b></div>
+        <div><span class="lbl">↓ Egresos</span><b class="num">${fmtV(egr)}</b></div>
       </div>
     </section>
     <div class="rapidas">
@@ -273,6 +288,7 @@ function vistaInicio() {
         : `<div class="vacio">Todavía no cargaste nada este mes.<br>Tocá <b>Dictar</b> y decí, por ejemplo, «gasté 15 mil en nafta».</div>`}</div>
     </section>`;
 }
+A.monedaVista = t => { monedaVista = t.dataset.m; render(); };
 A.tipoCat = t => { tipoCat = t.dataset.t; render(); };
 
 // Barras horizontales ordenadas de mayor a menor (una sola serie, un solo color).
@@ -288,7 +304,7 @@ function barrasCategoria(tot) {
   const max = Math.max(...filas.map(f => f.v));
   return filas.map(f => `<div class="cat-fila">
       <span class="nom">${esc(f.c)}</span>
-      <span class="val num"><b>${fmt(f.v)}</b> · ${Math.round(f.v / total * 100)}%</span>
+      <span class="val num"><b>${fmtV(f.v)}</b> · ${Math.round(f.v / total * 100)}%</span>
       <span class="pista"><i style="width:${(f.v / max * 100).toFixed(1)}%"></i></span></div>`).join("");
 }
 
@@ -298,7 +314,7 @@ function graficoMeses() {
   for (let i = 5; i >= 0; i--) { const d = new Date(mesActual); d.setMonth(d.getMonth() - i); meses.push(d); }
   const datos = meses.map(d => {
     let ing = 0, egr = 0;
-    movimientos.forEach(m => { if (mismoMes(m.fecha, d)) { const v = parseFloat(m.monto) || 0; if (m.tipo === "Ingreso") ing += v; else egr += v; } });
+    movimientos.forEach(m => { if (mon(m) === monedaVista && mismoMes(m.fecha, d)) { const v = parseFloat(m.monto) || 0; if (m.tipo === "Ingreso") ing += v; else egr += v; } });
     return { d, ing, egr };
   });
   const max = Math.max(1, ...datos.flatMap(x => [x.ing, x.egr]));
@@ -315,12 +331,12 @@ function graficoMeses() {
     const cx = i * gW + gW / 2;
     svg += `<g opacity="${i === sel ? 1 : .55}">${barra(cx - bW - gap / 2, x.ing / max * alto, "var(--serie-1)")}${barra(cx + gap / 2, x.egr / max * alto, "var(--serie-2)")}</g>
       <text x="${cx}" y="${base + 17}" text-anchor="middle" font-size="11" fill="var(--ink-2)" font-weight="${i === sel ? 700 : 400}">${esc(nombreMes(x.d))}</text>
-      <rect x="${i * gW}" y="0" width="${gW}" height="${base + 24}" fill="transparent" data-a="mesComp" data-n="${i}" style="cursor:pointer"><title>${esc(nombreMes(x.d, true))}: ingresos ${fmt(x.ing)}, egresos ${fmt(x.egr)}</title></rect>`;
+      <rect x="${i * gW}" y="0" width="${gW}" height="${base + 24}" fill="transparent" data-a="mesComp" data-n="${i}" style="cursor:pointer"><title>${esc(nombreMes(x.d, true))}: ingresos ${fmtV(x.ing)}, egresos ${fmtV(x.egr)}</title></rect>`;
   });
   const s = datos[sel];
   return `<svg viewBox="0 0 ${W} ${base + 24}" role="img" aria-label="Ingresos y egresos de los últimos 6 meses">
       <line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="var(--line)"/>${svg}</svg>
-    <div class="lectura num"><b>${esc(nombreMes(s.d, true))}</b> · Ingresos ${fmt(s.ing)} · Egresos ${fmt(s.egr)} · Balance ${fmt(s.ing - s.egr)}</div>`;
+    <div class="lectura num"><b>${esc(nombreMes(s.d, true))}</b> · Ingresos ${fmtV(s.ing)} · Egresos ${fmtV(s.egr)} · Balance ${fmtV(s.ing - s.egr)}</div>`;
 }
 A.mesComp = t => { mesComp = Number(t.dataset.n); render(); };
 
@@ -338,16 +354,17 @@ function listaMovs() {
   const lista = delMes().filter(m => (filtroMov === "todos" || m.tipo === filtroMov) &&
     (!q || I.norm((m.descripcion || "") + " " + (m.categoria || "")).includes(q)));
   if (!lista.length) return `<div class="vacio">No hay movimientos para mostrar.</div>`;
-  let html = "", dia = "", total = 0;
+  let html = "", dia = "";
+  const neto = { ARS: 0, USD: 0 };
   lista.forEach(m => {
-    total += (m.tipo === "Ingreso" ? 1 : -1) * (parseFloat(m.monto) || 0);
+    neto[mon(m)] += (m.tipo === "Ingreso" ? 1 : -1) * (parseFloat(m.monto) || 0);
     if (m.fecha !== dia) {
       dia = m.fecha;
       html += `<div class="dia">${esc(fechaDe(dia).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "short" }))}</div>`;
     }
     html += filaMov(m);
   });
-  return `<div class="muted">${lista.length} movimiento${lista.length === 1 ? "" : "s"} · neto <b class="num">${fmt(total)}</b></div><div class="lista">${html}</div>`;
+  return `<div class="muted">${lista.length} movimiento${lista.length === 1 ? "" : "s"} · neto <b class="num">${fmt(neto.ARS)}${neto.USD ? " y " + fmtM(neto.USD, "USD") : ""}</b></div><div class="lista">${html}</div>`;
 }
 A.buscar = t => { busqueda = t.value; $("lista-movs").innerHTML = listaMovs(); };
 A.filtroMov = t => { filtroMov = t.dataset.f; render(); };
@@ -376,7 +393,7 @@ A.recomprobar = async () => {
   if (cap.base) await cargarMovimientos(true);
   if (cap.grupos) await cargarGrupos(true);
   render();
-  toast(cap.base && cap.extras && cap.grupos ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
+  toast(cap.base && cap.extras && cap.grupos && cap.moneda ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
 };
 function vistaMas() {
   return `<header class="top"><h1>Cuenta</h1></header>
@@ -388,14 +405,15 @@ function vistaMas() {
         <button class="btn sec" data-a="exportarMes">Exportar el mes</button>
         <button class="btn sec" data-a="exportarAnio">Exportar el año</button>
       </div></section>
-    ${(!cap.extras || !cap.grupos) ? tarjetaBase(!cap.grupos ? "los grupos y los comprobantes adjuntos" : "los comprobantes adjuntos") : ""}`;
+    ${(!cap.extras || !cap.grupos || !cap.moneda) ? tarjetaBase(!cap.grupos ? "los grupos y los comprobantes adjuntos" : !cap.extras ? "los comprobantes adjuntos" : "los gastos en dólares") : ""}`;
 }
 
 // --------------------------------------------------- Formulario de movimiento
 let fm = null;
 function abrirMov(datos) {
   fm = Object.assign({ id: null, tipo: "Egreso", monto: null, descripcion: "", categoria: "Otros", fecha: hoyISO(),
-    origen: "manual", archivo: null, comprobante: null, aviso: "" }, datos);
+    origen: "manual", archivo: null, comprobante: null, aviso: "", moneda: "ARS" }, datos);
+  fm.moneda = fm.moneda === "USD" ? "USD" : "ARS";
   const cats = categorias();
   if (!cats.includes(fm.categoria)) fm.categoria = "Otros";
   abrirHoja(fm.id ? "Editar movimiento" : "Nuevo movimiento", `
@@ -404,6 +422,9 @@ function abrirMov(datos) {
       <button class="${fm.tipo === "Egreso" ? "on" : ""}" data-a="fmTipo" data-t="Egreso">Egreso</button>
       <button class="${fm.tipo === "Ingreso" ? "on" : ""}" data-a="fmTipo" data-t="Ingreso">Ingreso</button>
     </div>
+    ${cap.moneda ? `<div class="seg" style="margin-top:8px" id="fm-moneda">
+      <button class="${fm.moneda === "ARS" ? "on" : ""}" data-a="fmMoneda" data-m="ARS">$ Pesos</button>
+      <button class="${fm.moneda === "USD" ? "on" : ""}" data-a="fmMoneda" data-m="USD">US$ Dólares</button></div>` : ""}
     <label class="campo"><span>Monto</span>
       <input class="monto-grande num" id="fm-monto" inputmode="decimal" placeholder="$ 0" value="${esc(numTxt(fm.monto))}" autocomplete="off"></label>
     <label class="campo"><span>Descripción</span>
@@ -432,6 +453,7 @@ function htmlAdjunto() {
 A.nuevoMov = () => abrirMov({});
 A.editarMov = t => { const m = movimientos.find(x => String(x.id) === t.dataset.id); if (m) abrirMov({ ...m, monto: parseFloat(m.monto), descripcion: m.descripcion || "", categoria: m.categoria || "Otros" }); };
 A.fmTipo = t => { fm.tipo = t.dataset.t; [...$("fm-tipo").children].forEach(b => b.classList.toggle("on", b === t)); };
+A.fmMoneda = t => { fm.moneda = t.dataset.m; [...$("fm-moneda").children].forEach(b => b.classList.toggle("on", b === t)); };
 A.fmCat = t => { $("fm-cat-nueva").classList.toggle("hidden", t.value !== "__nueva"); if (t.value === "__nueva") $("fm-cat-nueva").focus(); };
 A.fmAdjuntar = async () => { const f = await elegirArchivo("image/*,application/pdf"); if (f) { fm.archivo = f; $("fm-adjunto").innerHTML = htmlAdjunto(); } };
 A.fmQuitarAdj = () => { if (fm.comprobante) fm.quitarComprobante = fm.comprobante; fm.archivo = null; fm.comprobante = null; $("fm-adjunto").innerHTML = htmlAdjunto(); };
@@ -485,6 +507,8 @@ A.guardarMov = async () => {
   if (!fecha) { err.textContent = "Elegí una fecha."; return; }
   const btn = $("fm-guardar"); btn.disabled = true; btn.textContent = "Guardando…";
   const datos = { tipo: fm.tipo, descripcion: desc, monto, categoria: cat, fecha };
+  if (cap.moneda) datos.moneda = fm.moneda;
+  else if (fm.moneda === "USD") { btn.disabled = false; btn.textContent = "Guardar"; err.textContent = "Para guardar en dólares falta actualizar la base (pestaña Cuenta)."; return; }
   let avisoAdj = "";
   if (cap.extras) {
     if (!fm.id) datos.origen = fm.origen;
@@ -499,6 +523,7 @@ A.guardarMov = async () => {
   if (fm.quitarComprobante && cap.extras) sb.storage.from("comprobantes").remove([fm.quitarComprobante]);
   cerrarHoja();
   mesActual = fechaDe(fecha); mesActual.setDate(1); mesComp = null;
+  if (cap.moneda) monedaVista = fm.moneda;
   await cargarMovimientos();
   toast("Guardado" + avisoAdj);
 };
@@ -595,6 +620,7 @@ A.micMov = t => {
       $("fm-desc").value = r.descripcion; $("fm-monto").value = numTxt(r.monto); $("fm-fecha").value = r.fecha;
       if ([...$("fm-cat").options].some(o => o.value === r.categoria)) $("fm-cat").value = r.categoria;
       const b = [...$("fm-tipo").children].find(b => b.dataset.t === r.tipo); if (b) A.fmTipo(b);
+      const bm = $("fm-moneda") && [...$("fm-moneda").children].find(b => b.dataset.m === r.moneda); if (bm) A.fmMoneda(bm);
     }
   });
 };
@@ -706,8 +732,10 @@ A.cargarResumen = async () => {
       return;
     }
     // Marcar los que ya están cargados (misma fecha y mismo monto) para no duplicar.
-    const ya = new Set(movimientos.map(m => m.fecha + "|" + Number(m.monto).toFixed(2)));
-    items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
+    // Los consumos en dólares se guardan en dólares (si la base ya lo permite).
+    if (cap.moneda) items.forEach(x => { if (x.moneda === "USD" && !x.credito) x.incluir = true; });
+    const ya = new Set(movimientos.map(m => m.fecha + "|" + mon(m) + "|" + Number(m.monto).toFixed(2)));
+    items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + mon(x) + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
     abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales });
   } catch (e) {
     abrirHoja("No pude leer el archivo", `<p class="muted">${esc(e.message || "Ocurrió un error al leer el archivo.")}</p>
@@ -725,8 +753,7 @@ function abrirRevision(items, opc) {
     ${rv.conFecha ? `<label class="campo"><span>¿En qué fecha los anoto?</span>
       <div class="seg" id="rv-modo"><button class="on" data-a="rvModo" data-m="compra">La de cada compra</button><button data-a="rvModo" data-m="fija">Todos en una fecha</button></div></label>
       <input type="date" id="rv-fecha" class="hidden" style="margin-top:8px" value="${rv.fechaFija}">` : ""}
-    ${rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b> (compras en el exterior). Vienen destildados para no mezclarlos con pesos. Si querés cargarlos, poné a cuánto tomás el dólar y se convierten:
-      <div class="con-mic" style="margin-top:8px"><input id="rv-cotiz" class="num" inputmode="decimal" placeholder="Pesos por dólar, ej.: 1.450" data-enter="rvConvertir"><button class="btn chico" data-a="rvConvertir">Convertir</button></div></div>` : ""}
+    ${!cap.moneda && rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b>. Para guardarlos en dólares falta actualizar la base una vez: cerrá esto, andá a <b>Cuenta</b> y seguí los pasos. Por ahora quedan destildados.</div>` : ""}
     ${rv.origen === "resumen" ? `<div class="card" style="margin-top:12px;padding:14px">
       <b>Para comparar con tu resumen</b><div id="rv-sumas" class="num" style="margin-top:6px;font-size:14px"></div>
       ${rv.totales && rv.totales.length ? `<div class="muted" style="margin-top:8px;font-size:13px">Totales que figuran en el resumen:<br>${[...new Set(rv.totales)].slice(0, 8).map(esc).join("<br>")}</div>` : ""}
@@ -736,8 +763,9 @@ function abrirRevision(items, opc) {
         <input type="checkbox" ${x.incluir ? "checked" : ""} data-c="rvCheck" aria-label="Incluir">
         <input data-k="descripcion" value="${esc(x.descripcion)}" aria-label="Descripción">
         <input data-k="monto" class="num" inputmode="decimal" value="${esc(numTxt(x.monto))}" data-i="rvTotal" aria-label="Monto">
-        <div class="r2"><input type="date" data-k="fecha" value="${esc(x.fecha)}" aria-label="Fecha">
-          <select data-k="categoria" aria-label="Categoría">${optsCat(categorias().includes(x.categoria) ? x.categoria : "Otros")}</select></div>
+        <div class="r2 ${cap.moneda ? "r3" : ""}"><input type="date" data-k="fecha" value="${esc(x.fecha)}" aria-label="Fecha">
+          <select data-k="categoria" aria-label="Categoría">${optsCat(categorias().includes(x.categoria) ? x.categoria : "Otros")}</select>
+          ${cap.moneda ? `<select data-k="moneda" data-c="rvTotal" aria-label="Moneda"><option value="ARS"${mon(x) === "ARS" ? " selected" : ""}>$</option><option value="USD"${mon(x) === "USD" ? " selected" : ""}>US$</option></select>` : ""}</div>
         ${x.nota || x.tipo === "Ingreso" ? `<div class="nota">${x.tipo === "Ingreso" ? `<span class="badge">Ingreso</span> ` : ""}${x.nota ? `<span class="badge aviso">${esc(x.nota)}</span>` : ""}</div>` : ""}
       </div>`).join("")}</div>
     ${rv.descartadas && rv.descartadas.length ? `<details style="margin-top:14px"${rv.verDescartadas ? " open" : ""}>
@@ -755,21 +783,6 @@ function leerRevision() {
     f.querySelectorAll("[data-k]").forEach(c => { x[c.dataset.k] = c.dataset.k === "monto" ? I.parseMonto(c.value) : c.value; });
   });
 }
-// Pasa a pesos los consumos en dólares con la cotización que indique el usuario.
-A.rvConvertir = () => {
-  const c = I.parseMonto($("rv-cotiz").value);
-  if (isNaN(c) || c <= 1) { $("rv-error").textContent = "Escribí la cotización del dólar en pesos."; return; }
-  leerRevision();
-  const opc = rv; const scroll = $("hoja").scrollTop;
-  opc.items.forEach(x => {
-    if (x.moneda !== "USD" || isNaN(x.monto)) return;
-    x.nota = `US$ ${numTxt(x.monto)} a ${fmt(c)}`; x.monto = Math.round(x.monto * c * 100) / 100; x.moneda = "ARS";
-    if (!/\(US\$/.test(x.descripcion)) x.descripcion = String(x.descripcion).replace(/\s+(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)$/i, "");
-    x.incluir = true;
-  });
-  abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
-  toast("Convertidos a pesos. Revisalos antes de guardar.");
-};
 // Agrega a la lista un renglón del resumen que el lector había dejado afuera.
 A.rvSumar = t => {
   leerRevision();
@@ -778,7 +791,7 @@ A.rvSumar = t => {
   const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/i.test(d.texto);
   const desc = d.texto.replace(/-?\s?\d{1,3}(?:\.\d{3})*,\d{2}-?/g, " ").replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
   opc.items.push({ fecha: d.fecha || hoyISO(), descripcion: desc.charAt(0).toUpperCase() + desc.slice(1).toLowerCase(), monto: Math.abs(valor),
-    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", incluir: !usd, nota: usd ? "En dólares (exterior)" : "Sumado a mano" });
+    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", incluir: cap.moneda || !usd, nota: usd ? "En dólares" : "Sumado a mano" });
   opc.verDescartadas = true;
   abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
 };
@@ -787,28 +800,32 @@ A.rvModo = t => { rv.modoFecha = t.dataset.m; [...$("rv-modo").children].forEach
 A.rvTotal = () => {
   leerRevision();
   const sel = rv.items.filter(x => x.incluir);
-  const total = sel.reduce((s, x) => s + (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0), 0);
-  $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${fmt(total)})` : "Nada seleccionado";
+  const tot = { ARS: 0, USD: 0 };
+  sel.forEach(x => { tot[mon(x)] += (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0); });
+  $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${dosMonedas(tot)})` : "Nada seleccionado";
   $("rv-guardar").disabled = !sel.length;
   if ($("rv-sumas")) {
     const suma = (f) => rv.items.filter(f).reduce((a, x) => a + (x.monto || 0), 0);
     const pesos = rv.items.filter(x => x.moneda !== "USD" && !/Pago o devolución/.test(x.nota || ""));
-    const usd = rv.items.filter(x => x.moneda === "USD");
+    const usd = rv.items.filter(x => x.moneda === "USD" && !/Pago o devolución/.test(x.nota || ""));
     const dev = rv.items.filter(x => /Pago o devolución/.test(x.nota || "") && x.moneda !== "USD");
+    if (!sel.length) tot.ARS = 0;
     $("rv-sumas").innerHTML = `Consumos en pesos leídos: <b>${fmt(suma(x => pesos.includes(x)))}</b> (${pesos.length})`
-      + (usd.length ? `<br>Consumos en dólares leídos: <b>US$ ${numTxt(suma(x => usd.includes(x)))}</b> (${usd.length})` : "")
+      + (usd.length ? `<br>Consumos en dólares leídos: <b>${fmtM(suma(x => usd.includes(x)), "USD")}</b> (${usd.length})` : "")
       + (dev.length ? `<br>Pagos y devoluciones: <b>${fmt(suma(x => dev.includes(x)))}</b> (${dev.length})` : "")
-      + `<br>Seleccionados para guardar: <b>${fmt(total)}</b> (${sel.length})`;
+      + `<br>Seleccionados para guardar: <b>${dosMonedas(tot)}</b> (${sel.length})`;
   }
 };
 A.guardarRevision = async () => {
   leerRevision();
   const sel = rv.items.filter(x => x.incluir);
   if (sel.some(x => isNaN(x.monto) || x.monto <= 0 || !x.fecha)) { $("rv-error").textContent = "Hay renglones seleccionados sin monto o sin fecha."; return; }
+  if (!cap.moneda && sel.some(x => mon(x) === "USD")) { $("rv-error").textContent = "Para guardar consumos en dólares falta actualizar la base (pestaña Cuenta). Destildalos o actualizá primero."; return; }
   const fija = rv.conFecha && rv.modoFecha === "fija" ? $("rv-fecha").value : null;
   const filas = sel.map(x => {
     const f = { tipo: x.tipo || "Egreso", descripcion: String(x.descripcion || "").trim(), monto: x.monto, categoria: x.categoria || "Otros", fecha: fija || x.fecha };
     if (cap.extras) f.origen = rv.origen;
+    if (cap.moneda) f.moneda = mon(x);
     return f;
   });
   const btn = $("rv-guardar"); btn.disabled = true; btn.textContent = "Guardando…";
@@ -825,16 +842,17 @@ A.guardarRevision = async () => {
 // ------------------------------------------------------- Exportar a Excel
 function cargarSheetJS() { return cargarScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js").then(() => window.XLSX); }
 function aoaMovimientos(lista) {
-  let ing = 0, egr = 0;
+  const t = { ARS: { ing: 0, egr: 0 }, USD: { ing: 0, egr: 0 } };
   const filas = lista.map(m => {
     const v = parseFloat(m.monto) || 0;
-    if (m.tipo === "Ingreso") ing += v; else egr += v;
-    return [m.fecha, m.tipo, m.descripcion || "", m.categoria || "Otros", v];
+    t[mon(m)][m.tipo === "Ingreso" ? "ing" : "egr"] += v;
+    return [m.fecha, m.tipo, m.descripcion || "", m.categoria || "Otros", mon(m) === "USD" ? "Dólares" : "Pesos", v];
   });
-  return [["Fecha", "Tipo", "Descripción", "Categoría", "Monto"], ...filas, [],
-    ["", "", "", "Ingresos", ing], ["", "", "", "Egresos", egr], ["", "", "", "Balance", ing - egr]];
+  const pie = (nombre, x) => [["", "", "", "", "Ingresos " + nombre, x.ing], ["", "", "", "", "Egresos " + nombre, x.egr], ["", "", "", "", "Balance " + nombre, x.ing - x.egr]];
+  return [["Fecha", "Tipo", "Descripción", "Categoría", "Moneda", "Monto"], ...filas, [], ...pie("en pesos", t.ARS),
+    ...(t.USD.ing || t.USD.egr ? [[], ...pie("en dólares", t.USD)] : [])];
 }
-const COLS_MOV = [{ wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 16 }, { wch: 12 }];
+const COLS_MOV = [{ wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 16 }, { wch: 20 }, { wch: 12 }];
 A.exportarMes = async t => {
   const lista = delMes().slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
   if (!lista.length) { toast("No hay movimientos este mes para exportar."); return; }
@@ -855,10 +873,10 @@ A.exportarAnio = async t => {
   t.disabled = true;
   try {
     const XLSX = await cargarSheetJS(), wb = XLSX.utils.book_new();
-    const resumen = [["Mes", "Ingresos", "Egresos", "Balance"]];
+    const resumen = [["Mes (en pesos)", "Ingresos", "Egresos", "Balance"]];
     let tI = 0, tE = 0;
     for (let k = 0; k < 12; k++) {
-      const dm = lista.filter(m => fechaDe(m.fecha).getMonth() === k);
+      const dm = lista.filter(m => fechaDe(m.fecha).getMonth() === k && mon(m) === "ARS");
       if (!dm.length) continue;
       let ing = 0, egr = 0;
       dm.forEach(m => { const v = parseFloat(m.monto) || 0; if (m.tipo === "Ingreso") ing += v; else egr += v; });

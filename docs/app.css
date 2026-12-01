@@ -193,6 +193,8 @@ label.campo > span { display: block; font-size: 13px; color: var(--ink-2); margi
 .rev input:not([type=checkbox]), .rev select { padding: 8px 9px; font-size: 14px; border-radius: 9px; }
 .rev .r2 { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rev .nota { grid-column: 2 / -1; }
+.rev .r2.r3 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 68px; }
+.rev .r3 select, .rev .r3 input { padding-left: 7px; padding-right: 4px; }
 .rev-total { position: sticky; bottom: calc(-22px - env(safe-area-inset-bottom)); background: var(--bg); padding: 12px 0 calc(22px + env(safe-area-inset-bottom)); margin-bottom: calc(-22px - env(safe-area-inset-bottom)); }
 
 /* ---------- Grupos ---------- */
