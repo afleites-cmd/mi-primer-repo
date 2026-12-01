@@ -17,7 +17,9 @@ let tipoCat = "Egreso";           // qué muestran las barras por categoría
 let filtroMov = "todos", busqueda = "";
 let mesComp = null;               // mes resaltado en la comparación
 // Qué partes de la base ya están instaladas (se comprueba al entrar).
-const cap = { base: true, extras: false, grupos: false, moneda: false };
+// moneda: existe la columna "moneda". usd: se puede guardar en dólares (con la columna, o
+// si no está, anotándolo dentro de "origen", así no hace falta tocar la base).
+const cap = { base: true, extras: false, grupos: false, moneda: false, usd: false };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,7 +28,12 @@ const dec = n => ({ minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 :
 const fmt = n => { n = Number(n) || 0; return (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("es-AR", dec(n)); };
 const numTxt = n => (n == null || isNaN(n)) ? "" : Number(n).toLocaleString("es-AR", dec(Number(n)));
 // Moneda de un movimiento y formato según la moneda.
-const mon = m => (m && m.moneda === "USD") ? "USD" : "ARS";
+const mon = m => (m && (m.moneda === "USD" || (!m.moneda && /\|USD$/.test(m.origen || "")))) ? "USD" : "ARS";
+// Anota la moneda en la fila que se va a guardar.
+function ponerMoneda(fila, moneda, origen) {
+  if (cap.moneda) fila.moneda = moneda;
+  else if (cap.extras) fila.origen = String(origen || "manual").replace(/\|USD$/, "") + (moneda === "USD" ? "|USD" : "");
+}
 const fmtM = (n, moneda) => moneda === "USD"
   ? ((Number(n) || 0) < 0 ? "−" : "") + "US$ " + Math.abs(Number(n) || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : fmt(n);
@@ -134,7 +141,7 @@ async function comprobarBase() {
     sb.from("movimientos").select("id").limit(1),
     sb.from("movimientos").select("moneda").limit(1)
   ]);
-  cap.extras = !a.error; cap.grupos = !b.error; cap.moneda = !d.error;
+  cap.extras = !a.error; cap.grupos = !b.error; cap.moneda = !d.error; cap.usd = cap.moneda || cap.extras;
   // Base recién creada: todavía no existe ni la tabla principal.
   cap.base = !c.error || /Failed to fetch|NetworkError|Load failed/i.test(c.error.message || "");
   cap.detalle = c.error ? (c.error.message || "") + (c.error.code ? " [" + c.error.code + "]" : "") : "";
@@ -393,7 +400,7 @@ A.recomprobar = async () => {
   if (cap.base) await cargarMovimientos(true);
   if (cap.grupos) await cargarGrupos(true);
   render();
-  toast(cap.base && cap.extras && cap.grupos && cap.moneda ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
+  toast(cap.base && cap.extras && cap.grupos ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
 };
 function vistaMas() {
   return `<header class="top"><h1>Cuenta</h1></header>
@@ -405,7 +412,7 @@ function vistaMas() {
         <button class="btn sec" data-a="exportarMes">Exportar el mes</button>
         <button class="btn sec" data-a="exportarAnio">Exportar el año</button>
       </div></section>
-    ${(!cap.extras || !cap.grupos || !cap.moneda) ? tarjetaBase(!cap.grupos ? "los grupos y los comprobantes adjuntos" : !cap.extras ? "los comprobantes adjuntos" : "los gastos en dólares") : ""}`;
+    ${(!cap.extras || !cap.grupos) ? tarjetaBase(!cap.grupos ? "los grupos y los comprobantes adjuntos" : "los comprobantes adjuntos") : ""}`;
 }
 
 // --------------------------------------------------- Formulario de movimiento
@@ -422,7 +429,7 @@ function abrirMov(datos) {
       <button class="${fm.tipo === "Egreso" ? "on" : ""}" data-a="fmTipo" data-t="Egreso">Egreso</button>
       <button class="${fm.tipo === "Ingreso" ? "on" : ""}" data-a="fmTipo" data-t="Ingreso">Ingreso</button>
     </div>
-    ${cap.moneda ? `<div class="seg" style="margin-top:8px" id="fm-moneda">
+    ${cap.usd ? `<div class="seg" style="margin-top:8px" id="fm-moneda">
       <button class="${fm.moneda === "ARS" ? "on" : ""}" data-a="fmMoneda" data-m="ARS">$ Pesos</button>
       <button class="${fm.moneda === "USD" ? "on" : ""}" data-a="fmMoneda" data-m="USD">US$ Dólares</button></div>` : ""}
     <label class="campo"><span>Monto</span>
@@ -451,7 +458,7 @@ function htmlAdjunto() {
   return cap.extras ? `<button class="btn sec chico" data-a="fmAdjuntar">📎 Adjuntar comprobante</button>` : "";
 }
 A.nuevoMov = () => abrirMov({});
-A.editarMov = t => { const m = movimientos.find(x => String(x.id) === t.dataset.id); if (m) abrirMov({ ...m, monto: parseFloat(m.monto), descripcion: m.descripcion || "", categoria: m.categoria || "Otros" }); };
+A.editarMov = t => { const m = movimientos.find(x => String(x.id) === t.dataset.id); if (m) abrirMov({ ...m, moneda: mon(m), monto: parseFloat(m.monto), descripcion: m.descripcion || "", categoria: m.categoria || "Otros" }); };
 A.fmTipo = t => { fm.tipo = t.dataset.t; [...$("fm-tipo").children].forEach(b => b.classList.toggle("on", b === t)); };
 A.fmMoneda = t => { fm.moneda = t.dataset.m; [...$("fm-moneda").children].forEach(b => b.classList.toggle("on", b === t)); };
 A.fmCat = t => { $("fm-cat-nueva").classList.toggle("hidden", t.value !== "__nueva"); if (t.value === "__nueva") $("fm-cat-nueva").focus(); };
@@ -507,8 +514,7 @@ A.guardarMov = async () => {
   if (!fecha) { err.textContent = "Elegí una fecha."; return; }
   const btn = $("fm-guardar"); btn.disabled = true; btn.textContent = "Guardando…";
   const datos = { tipo: fm.tipo, descripcion: desc, monto, categoria: cat, fecha };
-  if (cap.moneda) datos.moneda = fm.moneda;
-  else if (fm.moneda === "USD") { btn.disabled = false; btn.textContent = "Guardar"; err.textContent = "Para guardar en dólares falta actualizar la base (pestaña Cuenta)."; return; }
+  if (!cap.usd && fm.moneda === "USD") { btn.disabled = false; btn.textContent = "Guardar"; err.textContent = "Para guardar en dólares falta actualizar la base (pestaña Cuenta)."; return; }
   let avisoAdj = "";
   if (cap.extras) {
     if (!fm.id) datos.origen = fm.origen;
@@ -518,12 +524,13 @@ A.guardarMov = async () => {
       catch (e) { avisoAdj = " (el comprobante no se pudo adjuntar)"; }
     }
   }
+  ponerMoneda(datos, fm.moneda, fm.origen);
   const { error } = fm.id ? await sb.from("movimientos").update(datos).eq("id", fm.id) : await sb.from("movimientos").insert(datos);
   if (error) { btn.disabled = false; btn.textContent = "Guardar"; err.textContent = "No se pudo guardar: " + traducirError(error.message); return; }
   if (fm.quitarComprobante && cap.extras) sb.storage.from("comprobantes").remove([fm.quitarComprobante]);
   cerrarHoja();
   mesActual = fechaDe(fecha); mesActual.setDate(1); mesComp = null;
-  if (cap.moneda) monedaVista = fm.moneda;
+  if (cap.usd) monedaVista = fm.moneda;
   await cargarMovimientos();
   toast("Guardado" + avisoAdj);
 };
@@ -733,7 +740,7 @@ A.cargarResumen = async () => {
     }
     // Marcar los que ya están cargados (misma fecha y mismo monto) para no duplicar.
     // Los consumos en dólares se guardan en dólares (si la base ya lo permite).
-    if (cap.moneda) items.forEach(x => { if (x.moneda === "USD" && !x.credito) x.incluir = true; });
+    if (cap.usd) items.forEach(x => { if (x.moneda === "USD" && !x.credito) x.incluir = true; });
     const ya = new Set(movimientos.map(m => m.fecha + "|" + mon(m) + "|" + Number(m.monto).toFixed(2)));
     items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + mon(x) + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
     abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales });
@@ -753,7 +760,7 @@ function abrirRevision(items, opc) {
     ${rv.conFecha ? `<label class="campo"><span>¿En qué fecha los anoto?</span>
       <div class="seg" id="rv-modo"><button class="on" data-a="rvModo" data-m="compra">La de cada compra</button><button data-a="rvModo" data-m="fija">Todos en una fecha</button></div></label>
       <input type="date" id="rv-fecha" class="hidden" style="margin-top:8px" value="${rv.fechaFija}">` : ""}
-    ${!cap.moneda && rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b>. Para guardarlos en dólares falta actualizar la base una vez: cerrá esto, andá a <b>Cuenta</b> y seguí los pasos. Por ahora quedan destildados.</div>` : ""}
+    ${!cap.usd && rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b>. Para guardarlos en dólares falta actualizar la base una vez: cerrá esto, andá a <b>Cuenta</b> y seguí los pasos. Por ahora quedan destildados.</div>` : ""}
     ${rv.origen === "resumen" ? `<div class="card" style="margin-top:12px;padding:14px">
       <b>Para comparar con tu resumen</b><div id="rv-sumas" class="num" style="margin-top:6px;font-size:14px"></div>
       ${rv.totales && rv.totales.length ? `<div class="muted" style="margin-top:8px;font-size:13px">Totales que figuran en el resumen:<br>${[...new Set(rv.totales)].slice(0, 8).map(esc).join("<br>")}</div>` : ""}
@@ -763,9 +770,9 @@ function abrirRevision(items, opc) {
         <input type="checkbox" ${x.incluir ? "checked" : ""} data-c="rvCheck" aria-label="Incluir">
         <input data-k="descripcion" value="${esc(x.descripcion)}" aria-label="Descripción">
         <input data-k="monto" class="num" inputmode="decimal" value="${esc(numTxt(x.monto))}" data-i="rvTotal" aria-label="Monto">
-        <div class="r2 ${cap.moneda ? "r3" : ""}"><input type="date" data-k="fecha" value="${esc(x.fecha)}" aria-label="Fecha">
+        <div class="r2 ${cap.usd ? "r3" : ""}"><input type="date" data-k="fecha" value="${esc(x.fecha)}" aria-label="Fecha">
           <select data-k="categoria" aria-label="Categoría">${optsCat(categorias().includes(x.categoria) ? x.categoria : "Otros")}</select>
-          ${cap.moneda ? `<select data-k="moneda" data-c="rvTotal" aria-label="Moneda"><option value="ARS"${mon(x) === "ARS" ? " selected" : ""}>$</option><option value="USD"${mon(x) === "USD" ? " selected" : ""}>US$</option></select>` : ""}</div>
+          ${cap.usd ? `<select data-k="moneda" data-c="rvTotal" aria-label="Moneda"><option value="ARS"${mon(x) === "ARS" ? " selected" : ""}>$</option><option value="USD"${mon(x) === "USD" ? " selected" : ""}>US$</option></select>` : ""}</div>
         ${x.nota || x.tipo === "Ingreso" ? `<div class="nota">${x.tipo === "Ingreso" ? `<span class="badge">Ingreso</span> ` : ""}${x.nota ? `<span class="badge aviso">${esc(x.nota)}</span>` : ""}</div>` : ""}
       </div>`).join("")}</div>
     ${rv.descartadas && rv.descartadas.length ? `<details style="margin-top:14px"${rv.verDescartadas ? " open" : ""}>
@@ -791,7 +798,7 @@ A.rvSumar = t => {
   const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/i.test(d.texto);
   const desc = d.texto.replace(/-?\s?\d{1,3}(?:\.\d{3})*,\d{2}-?/g, " ").replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
   opc.items.push({ fecha: d.fecha || hoyISO(), descripcion: desc.charAt(0).toUpperCase() + desc.slice(1).toLowerCase(), monto: Math.abs(valor),
-    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", incluir: cap.moneda || !usd, nota: usd ? "En dólares" : "Sumado a mano" });
+    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", incluir: cap.usd || !usd, nota: usd ? "En dólares" : "Sumado a mano" });
   opc.verDescartadas = true;
   abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
 };
@@ -820,12 +827,12 @@ A.guardarRevision = async () => {
   leerRevision();
   const sel = rv.items.filter(x => x.incluir);
   if (sel.some(x => isNaN(x.monto) || x.monto <= 0 || !x.fecha)) { $("rv-error").textContent = "Hay renglones seleccionados sin monto o sin fecha."; return; }
-  if (!cap.moneda && sel.some(x => mon(x) === "USD")) { $("rv-error").textContent = "Para guardar consumos en dólares falta actualizar la base (pestaña Cuenta). Destildalos o actualizá primero."; return; }
+  if (!cap.usd && sel.some(x => mon(x) === "USD")) { $("rv-error").textContent = "Para guardar consumos en dólares falta actualizar la base (pestaña Cuenta). Destildalos o actualizá primero."; return; }
   const fija = rv.conFecha && rv.modoFecha === "fija" ? $("rv-fecha").value : null;
   const filas = sel.map(x => {
     const f = { tipo: x.tipo || "Egreso", descripcion: String(x.descripcion || "").trim(), monto: x.monto, categoria: x.categoria || "Otros", fecha: fija || x.fecha };
     if (cap.extras) f.origen = rv.origen;
-    if (cap.moneda) f.moneda = mon(x);
+    ponerMoneda(f, mon(x), rv.origen);
     return f;
   });
   const btn = $("rv-guardar"); btn.disabled = true; btn.textContent = "Guardando…";
