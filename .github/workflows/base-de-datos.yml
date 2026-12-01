@@ -1,0 +1,56 @@
+# Aplica docs/supabase-setup.sql en la base de Supabase cada vez que ese archivo
+# cambia en main, para no tener que pegarlo a mano en el editor de Supabase.
+# El archivo se puede ejecutar todas las veces que haga falta: no borra datos.
+#
+# Necesita un secreto del repositorio (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_PASSWORD  = la contraseña de la base de datos del proyecto
+# (Opcional: SUPABASE_DB_URL con la cadena completa del "Session pooler".)
+name: Actualizar base de datos
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/supabase-setup.sql"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: base-de-datos
+
+jobs:
+  aplicar-sql:
+    runs-on: ubuntu-latest
+    env:
+      PROYECTO: zcqcrcyorairoxfalrpj
+      REGION: us-west-2
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PGCONNECT_TIMEOUT: "20"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Aplicar supabase-setup.sql
+        run: |
+          set -u
+          if [ -n "${SUPABASE_DB_URL:-}" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f docs/supabase-setup.sql
+            echo "Base actualizada."
+            exit 0
+          fi
+          if [ -z "${PGPASSWORD:-}" ]; then
+            echo "::error::Falta el secreto SUPABASE_DB_PASSWORD (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          # El "Session pooler" de Supabase funciona desde GitHub (IPv4). Según el
+          # proyecto, el servidor es aws-0 o aws-1: se prueba con los dos.
+          for servidor in aws-0 aws-1; do
+            host="$servidor-$REGION.pooler.supabase.com"
+            if psql "host=$host port=5432 dbname=postgres user=postgres.$PROYECTO sslmode=require" -q -c "select 1" >/dev/null 2>salida.txt; then
+              psql "host=$host port=5432 dbname=postgres user=postgres.$PROYECTO sslmode=require" -v ON_ERROR_STOP=1 -q -f docs/supabase-setup.sql
+              echo "Base actualizada."
+              exit 0
+            fi
+            echo "No se pudo conectar por $host:"; cat salida.txt
+          done
+          echo "::error::No se pudo conectar a la base. Revisá que la contraseña del secreto SUPABASE_DB_PASSWORD sea la de la base de datos."
+          exit 1
