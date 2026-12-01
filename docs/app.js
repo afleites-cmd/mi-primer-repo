@@ -126,6 +126,7 @@ async function comprobarBase() {
   cap.extras = !a.error; cap.grupos = !b.error;
   // Base recién creada: todavía no existe ni la tabla principal.
   cap.base = !c.error || /Failed to fetch|NetworkError|Load failed/i.test(c.error.message || "");
+  cap.detalle = c.error ? (c.error.message || "") + (c.error.code ? " [" + c.error.code + "]" : "") : "";
 }
 
 // ------------------------------------------------------- Login / registro
@@ -361,7 +362,7 @@ function tarjetaBase(falta) {
       <button class="btn" data-a="copiarSQL">Copiar SQL</button>
       <a class="btn sec" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/${esc(ref)}/sql/new">Abrir editor de Supabase</a>
       <button class="btn fantasma" data-a="recomprobar">Ya lo hice</button>
-    </div></section>`;
+    </div>${!cap.base && cap.detalle ? `<p class="muted" style="margin-top:10px;word-break:break-word">Respuesta de la base: ${esc(cap.detalle)}</p>` : ""}</section>`;
 }
 A.copiarSQL = async t => {
   try {
@@ -375,7 +376,7 @@ A.recomprobar = async () => {
   if (cap.base) await cargarMovimientos(true);
   if (cap.grupos) await cargarGrupos(true);
   render();
-  toast(cap.extras && cap.grupos ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
+  toast(cap.base && cap.extras && cap.grupos ? "¡Listo! Ya está todo activado." : "Todavía no veo los cambios en la base.");
 };
 function vistaMas() {
   return `<header class="top"><h1>Cuenta</h1></header>
