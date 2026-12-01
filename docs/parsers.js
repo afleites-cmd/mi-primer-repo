@@ -402,7 +402,10 @@
         resto = linea.slice(m[0].length);
       }
       const esCargo = !fecha && RE_CARGO.test(n);
-      if (!fecha && !esCargo) return;
+      // Renglón con importe pero sin fecha reconocible: se guarda aparte para que
+      // el usuario pueda sumarlo a mano si era un consumo.
+      const descartar = () => { if (o.descartadas) o.descartadas.push({ texto: linea, fecha: ultimaFecha, importe: importes[importes.length - 1] }); };
+      if (!fecha && !esCargo) { descartar(); return; }
       if (fecha) ultimaFecha = fecha;
 
       // Importe: el último de la línea. Negativo (o con "-" al final) = devolución / pago.
@@ -422,7 +425,7 @@
         .replace(/^\d{4,}\*?\s+/, "")            // nro. de cupón al principio
         .replace(/\s+\d{4,}\*?\s*$/, "")         // nro. de cupón al final
         .replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
-      if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) { if (!esCargo) return; desc = linea.replace(RE_IMPORTE_RES, "").trim(); }
+      if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) { if (!esCargo) { descartar(); return; } desc = linea.replace(RE_IMPORTE_RES, "").trim(); }
 
       // Compras en el exterior: el importe del resumen viene en dólares, no en pesos.
       const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/.test(n);

@@ -698,7 +698,8 @@ A.cargarResumen = async () => {
   hojaProgreso("Leyendo el resumen");
   try {
     const texto = await leerArchivo(file);
-    const items = I.interpretarResumen(texto.split(/\r?\n/), { categorias: categorias() });
+    const descartadas = [];
+    const items = I.interpretarResumen(texto.split(/\r?\n/), { categorias: categorias(), descartadas });
     if (!items.length) {
       abrirHoja("No encontré consumos", `<p class="muted">No pude reconocer renglones con fecha e importe en ese archivo. Funciona mejor con el <b>PDF original</b> que descargás del banco (no una foto).</p>
         <div class="acciones-fila col"><button class="btn" data-a="cargarResumen">Probar con otro archivo</button><button class="btn sec" data-a="nuevoMov">Cargar a mano</button></div>`);
@@ -707,7 +708,7 @@ A.cargarResumen = async () => {
     // Marcar los que ya están cargados (misma fecha y mismo monto) para no duplicar.
     const ya = new Set(movimientos.map(m => m.fecha + "|" + Number(m.monto).toFixed(2)));
     items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
-    abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true });
+    abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas });
   } catch (e) {
     abrirHoja("No pude leer el archivo", `<p class="muted">${esc(e.message || "Ocurrió un error al leer el archivo.")}</p>
       <div class="acciones-fila"><button class="btn" data-a="cargarResumen">Probar de nuevo</button></div>`);
@@ -735,6 +736,11 @@ function abrirRevision(items, opc) {
           <select data-k="categoria" aria-label="Categoría">${optsCat(categorias().includes(x.categoria) ? x.categoria : "Otros")}</select></div>
         ${x.nota || x.tipo === "Ingreso" ? `<div class="nota">${x.tipo === "Ingreso" ? `<span class="badge">Ingreso</span> ` : ""}${x.nota ? `<span class="badge aviso">${esc(x.nota)}</span>` : ""}</div>` : ""}
       </div>`).join("")}</div>
+    ${rv.descartadas && rv.descartadas.length ? `<details style="margin-top:14px"${rv.verDescartadas ? " open" : ""}>
+      <summary class="muted" style="cursor:pointer;padding:8px 0">¿Falta algún consumo? Hay ${rv.descartadas.length} renglones con importe que no reconocí</summary>
+      <p class="muted">Tocá «Sumar» en los que sean consumos; después corregí la descripción y la fecha.</p>
+      ${rv.descartadas.map((d, i) => `<div class="saldo-fila"><span style="font-size:13px;min-width:0;word-break:break-word">${esc(d.texto)}</span>
+        <button class="btn chico sec" data-a="rvSumar" data-n="${i}">Sumar</button></div>`).join("")}</details>` : ""}
     <div class="rev-total"><div id="rv-error" class="error"></div><button class="btn" id="rv-guardar" data-a="guardarRevision"></button></div>`);
   A.rvTotal();
 }
@@ -759,6 +765,18 @@ A.rvConvertir = () => {
   });
   abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
   toast("Convertidos a pesos. Revisalos antes de guardar.");
+};
+// Agrega a la lista un renglón del resumen que el lector había dejado afuera.
+A.rvSumar = t => {
+  leerRevision();
+  const opc = rv, d = opc.descartadas.splice(Number(t.dataset.n), 1)[0], scroll = $("hoja").scrollTop;
+  const valor = I.parseMonto(d.importe);
+  const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/i.test(d.texto);
+  const desc = d.texto.replace(/-?\s?\d{1,3}(?:\.\d{3})*,\d{2}-?/g, " ").replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  opc.items.push({ fecha: d.fecha || hoyISO(), descripcion: desc.charAt(0).toUpperCase() + desc.slice(1).toLowerCase(), monto: Math.abs(valor),
+    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", incluir: !usd, nota: usd ? "En dólares (exterior)" : "Sumado a mano" });
+  opc.verDescartadas = true;
+  abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
 };
 A.rvCheck = t => { t.closest(".rev").classList.toggle("off", !t.checked); A.rvTotal(); };
 A.rvModo = t => { rv.modoFecha = t.dataset.m; [...$("rv-modo").children].forEach(b => b.classList.toggle("on", b === t)); $("rv-fecha").classList.toggle("hidden", rv.modoFecha !== "fija"); };
