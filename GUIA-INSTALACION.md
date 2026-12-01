@@ -1,6 +1,7 @@
 # 📲 Guía de instalación — Billetera Pro
 
-Tu app de gastos con usuarios, en la nube y con vista **mes a mes**.
+Tu app de gastos con usuarios, en la nube y con vista **mes a mes**: cargás por voz,
+con la foto de un comprobante o con el resumen de la tarjeta, y dividís gastos en grupo.
 No usa Google Sheets: usa **Supabase** (base de datos gratis) y se publica con
 **GitHub Pages** (gratis). Sigue los pasos en orden. No necesitas instalar nada
 en tu computadora.
@@ -25,12 +26,17 @@ Tiempo aproximado: **10–15 minutos**.
 ## Paso 2 — Crear la tabla de datos
 
 1. En tu proyecto de Supabase, menú izquierdo → **SQL Editor** → **New query**.
-2. Abre el archivo **`supabase-setup.sql`** (está en este mismo proyecto),
+2. Abre el archivo **`docs/supabase-setup.sql`** (está en este mismo proyecto),
    copia **TODO** su contenido y pégalo en el editor.
 3. Clic en **Run** (o `Ctrl+Enter`). Debe decir *Success*.
 
-> Esto crea la tabla de movimientos y la seguridad para que **cada usuario vea
-> solo sus propios gastos**.
+> Esto crea la tabla de movimientos, la carpeta privada de comprobantes y las tablas
+> de los grupos, con la seguridad para que **cada usuario vea solo lo suyo** (y los
+> grupos a los que se unió).
+>
+> **¿Ya tenías la app funcionando?** Volvé a ejecutar el archivo completo una vez: no
+> borra nada y activa los comprobantes adjuntos y los grupos. La app también te lo
+> ofrece con un botón **Copiar SQL** en la pestaña *Cuenta*.
 
 ---
 
@@ -54,8 +60,8 @@ inmediato:
 2. Copia estos dos valores:
    - **Project URL** (algo como `https://xxxxxxxx.supabase.co`)
    - **anon public** (una clave larga)
-3. Abre el archivo **`docs/index.html`** de este proyecto y busca cerca del final,
-   dentro de `<script>`, estas dos líneas:
+3. Abre el archivo **`docs/app.js`** de este proyecto y busca, al principio,
+   estas dos líneas:
 
    ```js
    const SUPABASE_URL = "PEGA_AQUI_TU_PROJECT_URL";
@@ -108,19 +114,34 @@ Listo: tendrás el ícono de la billetera en tu celular como una app normal. �
 
 ## Cómo se usa
 
-- Arriba eliges el **mes** con las flechas ‹ ›. Los totales (Ingresos, Egresos,
-  Balance), las categorías y el historial cambian según el mes elegido.
-- **Registrar movimiento:** elige tipo, descripción, monto, categoría y fecha.
-  La app te lleva automáticamente al mes de ese movimiento.
-- **🗑** elimina un movimiento.
-- Cada persona que cree su cuenta tiene sus propios datos, separados del resto.
+- **Inicio:** elegís el **mes** con las flechas ‹ ›. Ves el balance, los gastos por
+  categoría y la comparación de los últimos 6 meses.
+- **Botón +** (o los accesos de Inicio) para cargar:
+  - **Dictar:** tocá el micrófono y decí «gasté 15 mil en nafta ayer». También varios
+    juntos: «8 mil en la verdulería y 3 mil de estacionamiento». Si el navegador no
+    permite dictar, escribilo o usá el micrófono del teclado.
+  - **Comprobante:** sacale una foto al ticket o subí el PDF de la transferencia. La
+    app lee el total y la fecha, vos revisás y guardás; el archivo queda adjunto.
+  - **Resumen de tarjeta:** subí el PDF del banco. Aparece la lista de consumos para
+    destildar o corregir antes de cargarlos todos juntos. Avisa los que ya estaban.
+  - **A mano:** el formulario de siempre.
+- **Movimientos:** historial del mes con buscador. Tocá uno para editarlo o borrarlo.
+- **Dividir:** armá un grupo para un **viaje** o una **cena**, cargá quién pagó y
+  repartí en partes iguales, por montos o **ítem por ítem** (podés leer los ítems de la
+  foto del ticket). La app calcula quién le debe a quién. Con **Invitar** mandás un
+  enlace: cada persona entra con su cuenta y ve y carga gastos del mismo grupo.
+- **Cuenta:** exportar a Excel y cerrar sesión.
+
+> La lectura de comprobantes y resúmenes se hace en el propio teléfono, sin enviar los
+> archivos a ningún servicio externo. Siempre revisá los datos antes de guardar: en
+> fotos borrosas o resúmenes con formatos raros puede equivocarse.
 
 ---
 
 ## ¿Algo no funciona?
 
 - **Sale el aviso amarillo "Falta configurar":** no se pegaron bien las claves del
-  Paso 4 (revisa que no quede el texto `PEGA_AQUI...`).
+  Paso 4 (archivo `docs/app.js`) (revisa que no quede el texto `PEGA_AQUI...`).
 - **"Correo o contraseña incorrectos":** revisa los datos; si recién creaste la
   cuenta y dejaste la confirmación de correo activada (Paso 3), primero confirma
   el email.
