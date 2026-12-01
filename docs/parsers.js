@@ -388,7 +388,11 @@
       const n = norm(linea);
       const importes = linea.match(RE_IMPORTE_RES);
       if (!importes) return;
-      if (RE_OMITIR.test(n)) return;
+      if (RE_OMITIR.test(n)) {
+        // Totales y saldos que imprime el banco: sirven para comparar con lo leído.
+        if (o.totales && /total|saldo actual|saldo anterior|su pago|pago en/.test(n)) o.totales.push(linea);
+        return;
+      }
 
       // Fecha al principio de la línea
       let fecha = null, resto = linea;

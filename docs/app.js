@@ -698,8 +698,8 @@ A.cargarResumen = async () => {
   hojaProgreso("Leyendo el resumen");
   try {
     const texto = await leerArchivo(file);
-    const descartadas = [];
-    const items = I.interpretarResumen(texto.split(/\r?\n/), { categorias: categorias(), descartadas });
+    const descartadas = [], totales = [];
+    const items = I.interpretarResumen(texto.split(/\r?\n/), { categorias: categorias(), descartadas, totales });
     if (!items.length) {
       abrirHoja("No encontré consumos", `<p class="muted">No pude reconocer renglones con fecha e importe en ese archivo. Funciona mejor con el <b>PDF original</b> que descargás del banco (no una foto).</p>
         <div class="acciones-fila col"><button class="btn" data-a="cargarResumen">Probar con otro archivo</button><button class="btn sec" data-a="nuevoMov">Cargar a mano</button></div>`);
@@ -708,7 +708,7 @@ A.cargarResumen = async () => {
     // Marcar los que ya están cargados (misma fecha y mismo monto) para no duplicar.
     const ya = new Set(movimientos.map(m => m.fecha + "|" + Number(m.monto).toFixed(2)));
     items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
-    abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas });
+    abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales });
   } catch (e) {
     abrirHoja("No pude leer el archivo", `<p class="muted">${esc(e.message || "Ocurrió un error al leer el archivo.")}</p>
       <div class="acciones-fila"><button class="btn" data-a="cargarResumen">Probar de nuevo</button></div>`);
@@ -727,6 +727,10 @@ function abrirRevision(items, opc) {
       <input type="date" id="rv-fecha" class="hidden" style="margin-top:8px" value="${rv.fechaFija}">` : ""}
     ${rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b> (compras en el exterior). Vienen destildados para no mezclarlos con pesos. Si querés cargarlos, poné a cuánto tomás el dólar y se convierten:
       <div class="con-mic" style="margin-top:8px"><input id="rv-cotiz" class="num" inputmode="decimal" placeholder="Pesos por dólar, ej.: 1.450" data-enter="rvConvertir"><button class="btn chico" data-a="rvConvertir">Convertir</button></div></div>` : ""}
+    ${rv.origen === "resumen" ? `<div class="card" style="margin-top:12px;padding:14px">
+      <b>Para comparar con tu resumen</b><div id="rv-sumas" class="num" style="margin-top:6px;font-size:14px"></div>
+      ${rv.totales && rv.totales.length ? `<div class="muted" style="margin-top:8px;font-size:13px">Totales que figuran en el resumen:<br>${[...new Set(rv.totales)].slice(0, 8).map(esc).join("<br>")}</div>` : ""}
+      <p class="muted" style="margin-top:8px;font-size:13px">El total a pagar del banco también incluye saldo anterior, pagos, impuestos e intereses, así que puede no coincidir con la suma de consumos.</p></div>` : ""}
     <div id="rv-lista">${rv.items.map((x, i) => `
       <div class="rev ${x.incluir ? "" : "off"}" data-n="${i}">
         <input type="checkbox" ${x.incluir ? "checked" : ""} data-c="rvCheck" aria-label="Incluir">
@@ -786,6 +790,16 @@ A.rvTotal = () => {
   const total = sel.reduce((s, x) => s + (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0), 0);
   $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${fmt(total)})` : "Nada seleccionado";
   $("rv-guardar").disabled = !sel.length;
+  if ($("rv-sumas")) {
+    const suma = (f) => rv.items.filter(f).reduce((a, x) => a + (x.monto || 0), 0);
+    const pesos = rv.items.filter(x => x.moneda !== "USD" && !/Pago o devolución/.test(x.nota || ""));
+    const usd = rv.items.filter(x => x.moneda === "USD");
+    const dev = rv.items.filter(x => /Pago o devolución/.test(x.nota || "") && x.moneda !== "USD");
+    $("rv-sumas").innerHTML = `Consumos en pesos leídos: <b>${fmt(suma(x => pesos.includes(x)))}</b> (${pesos.length})`
+      + (usd.length ? `<br>Consumos en dólares leídos: <b>US$ ${numTxt(suma(x => usd.includes(x)))}</b> (${usd.length})` : "")
+      + (dev.length ? `<br>Pagos y devoluciones: <b>${fmt(suma(x => dev.includes(x)))}</b> (${dev.length})` : "")
+      + `<br>Seleccionados para guardar: <b>${fmt(total)}</b> (${sel.length})`;
+  }
 };
 A.guardarRevision = async () => {
   leerRevision();
