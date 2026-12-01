@@ -199,6 +199,10 @@
       .replace(/([a-z]),/g, "$1 ").replace(/\.(\s|$)/g, " ").replace(/\s+/g, " ").trim();
     if (!t) return null;
     const esIngreso = RE_INGRESO.test(t);
+    // "20 dólares", "USD 20", "u$s 20": el movimiento queda en dólares.
+    let moneda = "ARS";
+    t = t.replace(/u\$s|us\$/g, " dolares ");
+    if (/\b(dolares|dolar|usd)\b/.test(t)) { moneda = "USD"; t = t.replace(/\b(dolares|dolar|usd)\b/g, " pesos "); }
     t = t.replace(/\ben \d{1,2} cuotas?\b/g, " ");
     const f = extraerFechaHablada(t, hoy);
     const tokens = f.resto.split(" ").filter(Boolean);
@@ -222,7 +226,8 @@
       descripcion: descripcion || (esIngreso ? "Ingreso" : "Gasto"),
       monto: elegida.valor,
       categoria,
-      fecha: f.fecha || isoDe(hoy)
+      fecha: f.fecha || isoDe(hoy),
+      moneda
     };
   }
 
@@ -388,7 +393,11 @@
       const n = norm(linea);
       const importes = linea.match(RE_IMPORTE_RES);
       if (!importes) return;
-      if (RE_OMITIR.test(n)) return;
+      if (RE_OMITIR.test(n)) {
+        // Totales y saldos que imprime el banco: sirven para comparar con lo leído.
+        if (o.totales && /total|saldo actual|saldo anterior|su pago|pago en/.test(n)) o.totales.push(linea);
+        return;
+      }
 
       // Fecha al principio de la línea
       let fecha = null, resto = linea;
@@ -402,7 +411,10 @@
         resto = linea.slice(m[0].length);
       }
       const esCargo = !fecha && RE_CARGO.test(n);
-      if (!fecha && !esCargo) return;
+      // Renglón con importe pero sin fecha reconocible: se guarda aparte para que
+      // el usuario pueda sumarlo a mano si era un consumo.
+      const descartar = () => { if (o.descartadas) o.descartadas.push({ texto: linea, fecha: ultimaFecha, importe: importes[importes.length - 1] }); };
+      if (!fecha && !esCargo) { descartar(); return; }
       if (fecha) ultimaFecha = fecha;
 
       // Importe: el último de la línea. Negativo (o con "-" al final) = devolución / pago.
@@ -422,7 +434,7 @@
         .replace(/^\d{4,}\*?\s+/, "")            // nro. de cupón al principio
         .replace(/\s+\d{4,}\*?\s*$/, "")         // nro. de cupón al final
         .replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
-      if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) { if (!esCargo) return; desc = linea.replace(RE_IMPORTE_RES, "").trim(); }
+      if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) { if (!esCargo) { descartar(); return; } desc = linea.replace(RE_IMPORTE_RES, "").trim(); }
 
       // Compras en el exterior: el importe del resumen viene en dólares, no en pesos.
       const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/.test(n);
@@ -434,8 +446,9 @@
         categoria: esCargo ? "Impuestos" : adivinarCategoria(desc, o.categorias),
         tipo: "Egreso",
         moneda: usd ? "USD" : "ARS",
+        credito: negativo || (esPago && !esCargo),
         incluir: !negativo && !usd && !(esPago && !esCargo),
-        nota: usd ? "En dólares (exterior)" : (negativo || (esPago && !esCargo)) ? "Pago o devolución" : ""
+        nota: (negativo || (esPago && !esCargo)) ? "Pago o devolución" : usd ? "En dólares" : ""
       };
       res.push(item);
     });

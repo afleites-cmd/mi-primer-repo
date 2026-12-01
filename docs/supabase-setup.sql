@@ -59,6 +59,8 @@ create policy "borrar propios"
 -- ---- 1) Movimientos: de dónde vino cada carga y su comprobante adjunto ------
 alter table public.movimientos add column if not exists origen      text;
 alter table public.movimientos add column if not exists comprobante text;
+-- Moneda de cada movimiento: 'ARS' (pesos) o 'USD' (dólares).
+alter table public.movimientos add column if not exists moneda text not null default 'ARS';
 
 -- ---- 2) Carpeta privada para guardar las fotos / PDF de los comprobantes ----
 insert into storage.buckets (id, name, public)
