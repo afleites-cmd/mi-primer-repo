@@ -2,784 +2,97 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Billetera Pro</title>
-  <meta name="theme-color" content="#2c3e50">
+  <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0f15" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Billetera">
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0; padding: 16px; background: #f4f4f9; color: #2c3e50;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .container { max-width: 480px; margin: auto; }
-    .panel { background: #fff; padding: 20px; border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
-
-    h2 { margin: 0 0 4px; }
-    .muted { color: #888; font-size: 13px; }
-
-    input, select, button, textarea {
-      width: 100%; padding: 12px; margin: 6px 0; border: 1px solid #d6d6e0;
-      border-radius: 8px; box-sizing: border-box; font-size: 16px; background: #fff;
-      font-family: inherit;
-    }
-    button { background: #2c3e50; color: #fff; cursor: pointer; font-weight: 600; border: none; }
-    button:active { opacity: .85; }
-    button.secondary { background: #ecf0f1; color: #2c3e50; }
-    button.danger { background: transparent; color: #e74c3c; width: auto; padding: 4px 8px; margin: 0; font-size: 18px; }
-
-    /* ---- Login ---- */
-    #auth .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    #auth .tabs button { background: #ecf0f1; color: #2c3e50; }
-    #auth .tabs button.active { background: #2c3e50; color: #fff; }
-    .error { color: #e74c3c; font-size: 14px; margin: 6px 0; min-height: 18px; }
-    .ok { color: #27ae60; font-size: 14px; margin: 6px 0; min-height: 18px; }
-
-    /* ---- Topbar ---- */
-    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-    .topbar .who { font-size: 13px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
-    .topbar button { width: auto; padding: 8px 12px; margin: 0; font-size: 13px; background: #ecf0f1; color: #2c3e50; }
-
-    /* ---- Selector de mes ---- */
-    .mes-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-    .mes-nav button { width: 44px; height: 44px; padding: 0; font-size: 20px; border-radius: 50%; }
-    .mes-nav .mes-label { font-weight: 700; font-size: 17px; text-transform: capitalize; text-align: center; flex: 1; }
-
-    /* ---- Resumen ---- */
-    .resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
-    .card { padding: 16px; border-radius: 12px; text-align: center; color: #fff; }
-    .card .label { font-size: 13px; opacity: .9; }
-    .card .valor { display: block; font-size: 1.35em; margin-top: 4px; font-weight: 700; }
-    .card-ingresos { background: #2ecc71; }
-    .card-egresos { background: #e74c3c; }
-    .card-balance { grid-column: span 2; background: #3498db; }
-
-    .box-cat { background: #f7f7fb; padding: 14px; border-radius: 10px; margin-top: 16px; font-size: 14px; }
-    .box-cat .fila { display: flex; justify-content: space-between; padding: 4px 0; }
-
-    table { width: 100%; margin-top: 8px; border-collapse: collapse; }
-    th, td { padding: 10px 6px; border-bottom: 1px solid #eee; text-align: left; font-size: 14px; }
-    th { color: #888; font-weight: 600; font-size: 12px; text-transform: uppercase; }
-    td.monto-ing { color: #27ae60; font-weight: 600; }
-    td.monto-egr { color: #e74c3c; font-weight: 600; }
-    .vacio { text-align: center; color: #aaa; padding: 24px 0; }
-
-    .section-title { margin: 22px 0 6px; font-size: 15px; }
-    .hidden { display: none !important; }
-
-    .config-warn { background: #fff3cd; border: 1px solid #ffe69c; color: #664d03; padding: 14px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
-
-    /* ---- Gráfico ---- */
-    .grafico-box { background: #f7f7fb; padding: 14px; border-radius: 10px; margin-top: 16px; }
-    .grafico-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    .grafico-tabs button { background: #ecf0f1; color: #2c3e50; font-size: 13px; padding: 8px; margin: 0; }
-    .grafico-tabs button.active { background: #2c3e50; color: #fff; }
-    .donut-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
-    .leyenda { flex: 1; min-width: 170px; font-size: 13px; }
-    .leg-top { font-size: 13px; color: #555; margin-bottom: 8px; }
-    .leg-fila { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
-    .leg-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
-    .leg-nom { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .leg-val { color: #555; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-    /* ---- Botón editar en el historial ---- */
-    button.edit { background: transparent; color: #3498db; width: auto; padding: 4px 6px; margin: 0; font-size: 17px; }
-    td .acciones { display: flex; gap: 2px; justify-content: flex-end; }
-
-    /* ---- Comparación de meses ---- */
-    .comp-leg { display: flex; gap: 18px; justify-content: center; font-size: 13px; color: #555; margin-bottom: 8px; }
-    .comp-leg .leg-dot { display: inline-block; margin-right: 5px; vertical-align: middle; }
-  </style>
+  <link rel="stylesheet" href="app.css?v=2">
 </head>
 <body>
-<div class="container">
+<div class="wrap">
 
-  <!-- ================= AVISO DE CONFIGURACIÓN ================= -->
-  <div id="config-warn" class="panel hidden">
-    <h2>Falta configurar</h2>
-    <div class="config-warn">
-      Antes de usar la app hay que pegar las claves de Supabase en el archivo
-      <b>index.html</b> (constantes <b>SUPABASE_URL</b> y <b>SUPABASE_ANON_KEY</b>).
-      Mira la guía <b>GUIA-INSTALACION.md</b>.
-    </div>
+  <!-- ============ Falta configurar Supabase ============ -->
+  <div id="config-warn" class="card hidden">
+    <h3>Falta configurar</h3>
+    <p class="aviso-box" style="margin-top:10px">
+      Antes de usar la app hay que pegar las claves de Supabase en el archivo <b>app.js</b>
+      (constantes <b>SUPABASE_URL</b> y <b>SUPABASE_ANON_KEY</b>). Mirá la guía <b>GUIA-INSTALACION.md</b>.
+    </p>
   </div>
 
-  <!-- ================= LOGIN / REGISTRO ================= -->
-  <div id="auth" class="panel hidden">
-    <h2>Mi Billetera</h2>
-    <p class="muted">Inicia sesión o crea tu cuenta</p>
-    <div class="tabs">
-      <button id="tab-login" class="active" onclick="cambiarTab('login')">Iniciar sesión</button>
-      <button id="tab-signup" onclick="cambiarTab('signup')">Crear cuenta</button>
+  <!-- ============ Login / registro ============ -->
+  <div id="auth" class="auth hidden">
+    <div class="logo">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2Z"/><circle cx="16.5" cy="14" r="1.2" fill="currentColor"/></svg>
+    </div>
+    <h1>Billetera Pro</h1>
+    <p class="muted">Tus gastos, tus comprobantes y las cuentas con amigos.</p>
+    <div class="seg">
+      <button id="tab-login" class="on" data-a="tabAuth" data-modo="login">Iniciar sesión</button>
+      <button id="tab-signup" data-a="tabAuth" data-modo="signup">Crear cuenta</button>
     </div>
     <input type="email" id="auth-email" placeholder="Correo electrónico" autocomplete="email">
     <input type="password" id="auth-pass" placeholder="Contraseña (mín. 6 caracteres)" autocomplete="current-password">
     <div id="auth-error" class="error"></div>
     <div id="auth-ok" class="ok"></div>
-    <button id="auth-submit" onclick="enviarAuth()">Entrar</button>
-    <p style="text-align:center;margin-top:12px;">
-      <a href="#" onclick="recuperarPassword();return false;" style="color:#3498db;font-size:14px;text-decoration:none;">¿Olvidaste tu contraseña?</a>
-    </p>
+    <button class="btn" id="auth-submit" data-a="enviarAuth">Entrar</button>
+    <button class="btn fantasma" data-a="recuperarPassword">¿Olvidaste tu contraseña?</button>
   </div>
 
-  <!-- ================= RECUPERAR CONTRASEÑA ================= -->
-  <div id="recovery" class="panel hidden">
-    <h2>Nueva contraseña</h2>
-    <p class="muted">Escribe tu nueva contraseña y guárdala.</p>
+  <!-- ============ Nueva contraseña ============ -->
+  <div id="recovery" class="auth hidden">
+    <h1>Nueva contraseña</h1>
+    <p class="muted">Escribí tu nueva contraseña y guardala.</p>
     <input type="password" id="rec-pass" placeholder="Nueva contraseña (mín. 6 caracteres)" autocomplete="new-password">
     <div id="rec-error" class="error"></div>
     <div id="rec-ok" class="ok"></div>
-    <button onclick="guardarNuevaPassword()">Guardar contraseña</button>
+    <button class="btn" data-a="guardarNuevaPassword">Guardar contraseña</button>
   </div>
 
-  <!-- ================= APP ================= -->
+  <!-- ============ App ============ -->
   <div id="app" class="hidden">
-    <div class="panel">
-      <div class="topbar">
-        <span class="who" id="who"></span>
-        <button onclick="cerrarSesion()">Cerrar sesión</button>
+    <main id="vista"></main>
+
+    <nav class="nav" aria-label="Secciones">
+      <div>
+        <button data-a="ir" data-v="inicio" id="nav-inicio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>
+          Inicio
+        </button>
+        <button data-a="ir" data-v="movs" id="nav-movs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+          Movimientos
+        </button>
+        <button class="mas-btn" data-a="abrirCargar" aria-label="Cargar un movimiento">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button data-a="ir" data-v="grupos" id="nav-grupos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>
+          Dividir
+        </button>
+        <button data-a="ir" data-v="mas" id="nav-mas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          Cuenta
+        </button>
       </div>
-
-      <div class="mes-nav">
-        <button onclick="cambiarMes(-1)" aria-label="Mes anterior">‹</button>
-        <div class="mes-label" id="mes-label">—</div>
-        <button onclick="cambiarMes(1)" aria-label="Mes siguiente">›</button>
-      </div>
-
-      <div class="resumen">
-        <div class="card card-ingresos"><span class="label">Ingresos</span><span id="res-ingresos" class="valor">$0</span></div>
-        <div class="card card-egresos"><span class="label">Egresos</span><span id="res-egresos" class="valor">$0</span></div>
-        <div class="card card-balance"><span class="label">Balance</span><span id="res-balance" class="valor">$0</span></div>
-      </div>
-
-      <div class="grafico-box">
-        <div class="grafico-tabs">
-          <button id="gt-egreso" class="active" onclick="cambiarGrafico('Egreso')">Egresos</button>
-          <button id="gt-ingreso" onclick="cambiarGrafico('Ingreso')">Ingresos</button>
-        </div>
-        <div id="grafico"></div>
-      </div>
-
-      <div class="grafico-box">
-        <button class="secondary" id="btn-comparar" onclick="toggleComparar()" style="margin:0;">📊 Comparar meses</button>
-        <div id="comparar" class="hidden" style="margin-top:12px;"></div>
-      </div>
-
-      <h3 class="section-title" id="form-title">Registrar movimiento</h3>
-      <select id="tipo">
-        <option value="Egreso">Egreso (gasto)</option>
-        <option value="Ingreso">Ingreso</option>
-      </select>
-      <input type="text" id="desc" placeholder="Descripción">
-      <input type="number" id="monto" placeholder="Monto" inputmode="decimal" step="0.01">
-      <select id="cat" onchange="toggleNuevaCat()">
-        <option value="Sueldos">Sueldos</option>
-        <option value="Combustible">Combustible</option>
-        <option value="Comida">Comida</option>
-        <option value="Vivienda">Vivienda</option>
-        <option value="Otros">Otros (agregar nueva…)</option>
-      </select>
-      <input type="text" id="cat-nueva" class="hidden" placeholder="Nombre de la nueva categoría" maxlength="30">
-      <input type="date" id="fecha">
-      <button id="btn-registrar" onclick="registrar()">Registrar</button>
-      <button id="btn-cancelar" class="secondary hidden" onclick="cancelarEdicion()">Cancelar edición</button>
-
-      <div id="resumen-cat" class="box-cat"></div>
-
-      <h3 class="section-title">Historial del mes</h3>
-      <table>
-        <thead><tr><th>Fecha</th><th>Descripción</th><th>Monto</th><th></th></tr></thead>
-        <tbody id="historial"></tbody>
-      </table>
-
-      <button class="secondary" onclick="exportarExcel(this)" style="margin-top:14px;">⬇️ Exportar mes a Excel</button>
-      <button class="secondary" onclick="exportarAnio(this)" style="margin-top:8px;">📅 Exportar año entero a Excel</button>
-    </div>
+    </nav>
   </div>
-
 </div>
 
+<div id="velo" class="velo hidden"><div class="hoja" id="hoja" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="toast hidden" role="status"></div>
+<input type="file" id="archivo" class="hidden">
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-/* =========================================================================
-   CONFIGURACIÓN — pega aquí los datos de tu proyecto Supabase.
-   (Supabase → Settings → API → "Project URL" y "anon public" key)
-   ========================================================================= */
-const SUPABASE_URL = "https://wwibmxxjqbtxmaglhopu.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wpY9IoQFnOYSsi1vViCKAA_1s06wMhl";
-/* ========================================================================= */
-
-let sb = null;
-let movimientos = [];          // todos los movimientos del usuario
-let mesActual = new Date();    // mes que se está viendo
-mesActual.setDate(1);
-let tipoGrafico = "Egreso";    // qué muestra el gráfico: "Egreso" o "Ingreso"
-let editandoId = null;         // id del movimiento que se está editando (null = registrando uno nuevo)
-let comparVisible = false;     // si la comparación de meses está abierta
-
-// Categorías que aparecen siempre; a estas se suman las que el usuario vaya creando.
-const CATS_DEFAULT = ["Sueldos", "Combustible", "Comida", "Vivienda"];
-// Paleta de colores para el gráfico (se repite si hay muchas categorías).
-const PALETA = ["#e74c3c","#3498db","#2ecc71","#f39c12","#9b59b6","#1abc9c","#e67e22","#34495e","#fd79a8","#16a085"];
-
-const fmt = n => "$" + (Number(n) || 0).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const el = id => document.getElementById(id);
-
-// -------------------- Arranque --------------------
-window.addEventListener("load", async () => {
-  if (!SUPABASE_URL || SUPABASE_URL.startsWith("PEGA_AQUI") ||
-      !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.startsWith("PEGA_AQUI")) {
-    el("config-warn").classList.remove("hidden");
-    return;
-  }
-  sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-  el("fecha").value = hoyISO();
-
-  const esRecuperacion = window.location.hash.includes("type=recovery");
-  const { data: { session } } = await sb.auth.getSession();
-  if (esRecuperacion) mostrarRecovery();
-  else if (session) mostrarApp(session.user);
-  else mostrarAuth();
-
-  sb.auth.onAuthStateChange((event, session) => {
-    if (event === "PASSWORD_RECOVERY") { mostrarRecovery(); return; }
-    if (session) mostrarApp(session.user);
-    else mostrarAuth();
-  });
-
-  // Service worker (para instalar en el celular)
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
-  }
-});
-
-function hoyISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-}
-
-// -------------------- Pantallas --------------------
-function mostrarAuth() {
-  el("auth").classList.remove("hidden");
-  el("app").classList.add("hidden");
-  el("recovery").classList.add("hidden");
-}
-function mostrarRecovery() {
-  el("auth").classList.add("hidden");
-  el("app").classList.add("hidden");
-  el("recovery").classList.remove("hidden");
-}
-async function mostrarApp(user) {
-  el("auth").classList.add("hidden");
-  el("recovery").classList.add("hidden");
-  el("app").classList.remove("hidden");
-  el("who").textContent = user.email;
-  await cargarMovimientos();
-}
-
-// -------------------- Login / Registro --------------------
-let modoAuth = "login";
-function cambiarTab(modo) {
-  modoAuth = modo;
-  el("tab-login").classList.toggle("active", modo === "login");
-  el("tab-signup").classList.toggle("active", modo === "signup");
-  el("auth-submit").textContent = modo === "login" ? "Entrar" : "Crear cuenta";
-  el("auth-error").textContent = "";
-  el("auth-ok").textContent = "";
-}
-
-async function enviarAuth() {
-  const email = el("auth-email").value.trim();
-  const pass = el("auth-pass").value;
-  el("auth-error").textContent = "";
-  el("auth-ok").textContent = "";
-  if (!email || !pass) { el("auth-error").textContent = "Completa correo y contraseña."; return; }
-
-  const btn = el("auth-submit");
-  btn.disabled = true; btn.textContent = "Procesando...";
-  try {
-    if (modoAuth === "login") {
-      const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-      if (error) throw error;
-    } else {
-      const { data, error } = await sb.auth.signUp({ email, password: pass });
-      if (error) throw error;
-      if (data.session) {
-        // sesión inmediata (confirmación de email desactivada)
-      } else {
-        el("auth-ok").textContent = "Cuenta creada. Revisa tu correo para confirmar y luego inicia sesión.";
-        cambiarTab("login");
-      }
-    }
-  } catch (e) {
-    el("auth-error").textContent = traducirError(e.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = modoAuth === "login" ? "Entrar" : "Crear cuenta";
-  }
-}
-
-function traducirError(msg) {
-  if (!msg) return "Ocurrió un error.";
-  if (/Invalid login credentials/i.test(msg)) return "Correo o contraseña incorrectos.";
-  if (/already registered/i.test(msg)) return "Ese correo ya está registrado.";
-  if (/at least 6/i.test(msg)) return "La contraseña debe tener al menos 6 caracteres.";
-  if (/valid email/i.test(msg)) return "El correo no es válido.";
-  return msg;
-}
-
-async function cerrarSesion() {
-  await sb.auth.signOut();
-  movimientos = [];
-}
-
-// -------------------- Recuperar contraseña --------------------
-async function recuperarPassword() {
-  const email = el("auth-email").value.trim();
-  el("auth-error").textContent = "";
-  el("auth-ok").textContent = "";
-  if (!email) { el("auth-error").textContent = "Escribe tu correo arriba y vuelve a tocar este enlace."; return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href.split("#")[0] });
-  if (error) { el("auth-error").textContent = traducirError(error.message); return; }
-  el("auth-ok").textContent = "Te enviamos un correo para restablecer la contraseña. Revisa tu bandeja (y la carpeta de spam).";
-}
-
-async function guardarNuevaPassword() {
-  const pass = el("rec-pass").value;
-  el("rec-error").textContent = "";
-  el("rec-ok").textContent = "";
-  if (!pass || pass.length < 6) { el("rec-error").textContent = "La contraseña debe tener al menos 6 caracteres."; return; }
-  const { error } = await sb.auth.updateUser({ password: pass });
-  if (error) { el("rec-error").textContent = traducirError(error.message); return; }
-  el("rec-ok").textContent = "¡Contraseña actualizada! Entrando...";
-  history.replaceState(null, "", window.location.pathname);
-  const { data: { user } } = await sb.auth.getUser();
-  mostrarApp(user);
-}
-
-// -------------------- Datos --------------------
-async function cargarMovimientos() {
-  const { data, error } = await sb
-    .from("movimientos")
-    .select("*")
-    .order("fecha", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (error) { alert("Error al cargar: " + error.message); return; }
-  movimientos = data || [];
-  render();
-}
-
-async function registrar() {
-  const tipo = el("tipo").value;
-  const desc = el("desc").value.trim();
-  const monto = parseFloat(el("monto").value);
-  let cat = el("cat").value;
-  const fecha = el("fecha").value;
-
-  // Si eligió "Otros" y escribió un nombre, usamos esa categoría nueva.
-  if (cat === "Otros") {
-    const nueva = el("cat-nueva").value.trim();
-    if (nueva) cat = nueva;
-  }
-
-  if (!fecha) { alert("Elige una fecha."); return; }
-  if (isNaN(monto) || monto <= 0) { alert("Ingresa un monto válido."); return; }
-
-  const editando = editandoId !== null;
-  const btn = el("btn-registrar");
-  btn.disabled = true; btn.textContent = "Guardando...";
-
-  const datos = { tipo, descripcion: desc, monto, categoria: cat, fecha };
-  let error;
-  if (editando) {
-    ({ error } = await sb.from("movimientos").update(datos).eq("id", editandoId));
-  } else {
-    ({ error } = await sb.from("movimientos").insert(datos));
-  }
-  btn.disabled = false;
-
-  if (error) {
-    btn.textContent = editando ? "Guardar cambios" : "Registrar";
-    alert("No se pudo guardar: " + error.message);
-    return;
-  }
-
-  finalizarEdicion();
-  el("desc").value = "";
-  el("monto").value = "";
-  el("cat-nueva").value = "";
-  // Saltar al mes del movimiento recién cargado/editado para que se vea
-  mesActual = new Date(fecha + "T00:00:00");
-  mesActual.setDate(1);
-  await cargarMovimientos();
-}
-
-// -------------------- Editar movimiento --------------------
-function editar(id) {
-  const m = movimientos.find(x => String(x.id) === String(id));
-  if (!m) return;
-  editandoId = m.id;
-
-  el("tipo").value = m.tipo;
-  el("desc").value = m.descripcion || "";
-  el("monto").value = m.monto;
-  poblarCategorias(); // asegura que la categoría del movimiento exista como opción
-  const tieneOpcion = [...el("cat").options].some(o => o.value === m.categoria);
-  el("cat").value = tieneOpcion ? m.categoria : "Otros";
-  el("cat-nueva").value = tieneOpcion ? "" : (m.categoria || "");
-  toggleNuevaCat();
-  el("fecha").value = m.fecha;
-
-  el("form-title").textContent = "Editar movimiento";
-  el("btn-registrar").textContent = "Guardar cambios";
-  el("btn-cancelar").classList.remove("hidden");
-  el("form-title").scrollIntoView({ behavior: "smooth", block: "center" });
-}
-
-function cancelarEdicion() {
-  finalizarEdicion();
-  el("desc").value = "";
-  el("monto").value = "";
-  el("cat-nueva").value = "";
-  toggleNuevaCat();
-}
-
-// Vuelve el formulario al modo "registrar nuevo".
-function finalizarEdicion() {
-  editandoId = null;
-  el("form-title").textContent = "Registrar movimiento";
-  el("btn-registrar").textContent = "Registrar";
-  el("btn-cancelar").classList.add("hidden");
-}
-
-async function eliminar(id) {
-  if (!confirm("¿Eliminar este movimiento?")) return;
-  const { error } = await sb.from("movimientos").delete().eq("id", id);
-  if (error) { alert("No se pudo eliminar: " + error.message); return; }
-  await cargarMovimientos();
-}
-
-// -------------------- Mes --------------------
-function cambiarMes(delta) {
-  mesActual.setMonth(mesActual.getMonth() + delta);
-  render();
-}
-function mismoMes(fechaStr) {
-  const f = new Date(fechaStr + "T00:00:00");
-  return f.getFullYear() === mesActual.getFullYear() && f.getMonth() === mesActual.getMonth();
-}
-
-// -------------------- Render --------------------
-function render() {
-  el("mes-label").textContent = mesActual.toLocaleDateString("es-AR", { month: "long", year: "numeric" });
-
-  poblarCategorias();
-
-  const delMes = movimientos.filter(m => mismoMes(m.fecha));
-
-  let ingresos = 0, egresos = 0;
-  const egrTotals = {}, ingTotals = {};
-  delMes.forEach(m => {
-    const monto = parseFloat(m.monto) || 0;
-    const cat = m.categoria || "Otros";
-    if (m.tipo === "Ingreso") {
-      ingresos += monto;
-      ingTotals[cat] = (ingTotals[cat] || 0) + monto;
-    } else {
-      egresos += monto;
-      egrTotals[cat] = (egrTotals[cat] || 0) + monto;
-    }
-  });
-
-  el("res-ingresos").textContent = fmt(ingresos);
-  el("res-egresos").textContent = fmt(egresos);
-  el("res-balance").textContent = fmt(ingresos - egresos);
-
-  // Gráfico (egresos o ingresos según el botón elegido)
-  el("grafico").innerHTML = dibujarDonut(tipoGrafico === "Ingreso" ? ingTotals : egrTotals);
-
-  // Comparación de meses (si está abierta)
-  if (comparVisible) el("comparar").innerHTML = dibujarComparacion();
-
-  // Categorías
-  const cajaCat = el("resumen-cat");
-  const cats = Object.keys(egrTotals).sort((a,b) => egrTotals[b] - egrTotals[a]);
-  if (cats.length === 0) {
-    cajaCat.innerHTML = "<span class='muted'>Sin gastos este mes.</span>";
-  } else {
-    cajaCat.innerHTML = "<b>Gastos por categoría</b>" +
-      cats.map(c => `<div class="fila"><span>${escapeHtml(c)}</span><span>${fmt(egrTotals[c])}</span></div>`).join("");
-  }
-
-  // Historial
-  const tbody = el("historial");
-  if (delMes.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="vacio">No hay movimientos este mes.</td></tr>`;
-  } else {
-    tbody.innerHTML = delMes.map(m => {
-      const monto = parseFloat(m.monto) || 0;
-      const clase = m.tipo === "Ingreso" ? "monto-ing" : "monto-egr";
-      const signo = m.tipo === "Ingreso" ? "+" : "−";
-      return `<tr>
-        <td>${formatoFechaCorta(m.fecha)}</td>
-        <td>${escapeHtml(m.descripcion || m.categoria || "")}</td>
-        <td class="${clase}">${signo}${fmt(monto)}</td>
-        <td><div class="acciones">
-          <button class="edit" onclick="editar('${m.id}')" aria-label="Editar">✏️</button>
-          <button class="danger" onclick="eliminar('${m.id}')" aria-label="Eliminar">🗑</button>
-        </div></td>
-      </tr>`;
-    }).join("");
-  }
-}
-
-// -------------------- Categorías dinámicas --------------------
-// Llena el desplegable con las categorías por defecto + las que el usuario ya usó.
-function poblarCategorias() {
-  const usadas = movimientos.map(m => m.categoria).filter(Boolean);
-  const todas = [...new Set([...CATS_DEFAULT, ...usadas])]
-    .filter(c => c !== "Otros")
-    .sort((a, b) => a.localeCompare(b, "es"));
-  const sel = el("cat");
-  const previo = sel.value;
-  sel.innerHTML = todas.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")
-    + `<option value="Otros">Otros (agregar nueva…)</option>`;
-  if ([...sel.options].some(o => o.value === previo)) sel.value = previo;
-  toggleNuevaCat();
-}
-
-// Muestra/oculta el casillero para escribir una categoría nueva.
-function toggleNuevaCat() {
-  el("cat-nueva").classList.toggle("hidden", el("cat").value !== "Otros");
-}
-
-// -------------------- Gráfico (dona) --------------------
-function cambiarGrafico(tipo) {
-  tipoGrafico = tipo;
-  el("gt-egreso").classList.toggle("active", tipo === "Egreso");
-  el("gt-ingreso").classList.toggle("active", tipo === "Ingreso");
-  render();
-}
-
-// Dibuja una dona en SVG a partir de { categoría: total }.
-function dibujarDonut(totals) {
-  const labels = Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
-  const total = labels.reduce((s, k) => s + totals[k], 0);
-  const queE = tipoGrafico === "Ingreso" ? "ingresos" : "egresos";
-  if (total <= 0) {
-    return `<p class="muted" style="text-align:center;margin:8px 0;">Sin ${queE} este mes.</p>`;
-  }
-
-  const cx = 80, cy = 80, r = 58, sw = 26, C = 2 * Math.PI * r;
-  let acum = 0;
-  const arcos = labels.map((k, i) => {
-    const f = totals[k] / total;
-    const dash = `${(f * C).toFixed(2)} ${C.toFixed(2)}`;
-    const off = (-acum * C).toFixed(2);
-    acum += f;
-    const color = PALETA[i % PALETA.length];
-    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${dash}" stroke-dashoffset="${off}" transform="rotate(-90 ${cx} ${cy})"></circle>`;
-  }).join("");
-
-  const svg = `<svg viewBox="0 0 160 160" width="150" height="150" role="img" aria-label="Gráfico de ${queE} por categoría">
-    ${arcos}
-    <text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="11" fill="#888">Total</text>
-    <text x="${cx}" y="${cy + 13}" text-anchor="middle" font-size="14" font-weight="700" fill="#2c3e50">${fmt(total)}</text>
-  </svg>`;
-
-  const top = labels[0];
-  const etiqueta = tipoGrafico === "Ingreso" ? "Mayor ingreso" : "Mayor egreso";
-  const destacado = `<div class="leg-top">${etiqueta}: <b>${escapeHtml(top)}</b> (${fmt(totals[top])})</div>`;
-  const leyenda = labels.map((k, i) => {
-    const f = totals[k] / total;
-    const color = PALETA[i % PALETA.length];
-    return `<div class="leg-fila">
-      <span class="leg-dot" style="background:${color}"></span>
-      <span class="leg-nom">${escapeHtml(k)}</span>
-      <span class="leg-val">${fmt(totals[k])} · ${(f * 100).toFixed(0)}%</span>
-    </div>`;
-  }).join("");
-
-  return `<div class="donut-wrap">${svg}<div class="leyenda">${destacado}${leyenda}</div></div>`;
-}
-
-// -------------------- Comparar meses --------------------
-function toggleComparar() {
-  comparVisible = !comparVisible;
-  el("comparar").classList.toggle("hidden", !comparVisible);
-  el("btn-comparar").textContent = comparVisible ? "📊 Ocultar comparación" : "📊 Comparar meses";
-  if (comparVisible) el("comparar").innerHTML = dibujarComparacion();
-}
-
-// Devuelve los últimos n meses (incluido el que se está viendo), del más viejo al más nuevo.
-function mesesRecientes(n) {
-  const base = new Date(mesActual); base.setDate(1);
-  const arr = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(base); d.setMonth(d.getMonth() - i);
-    arr.push(d);
-  }
-  return arr;
-}
-
-function mesAbbr(d) {
-  const m = d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "");
-  return m + " " + String(d.getFullYear()).slice(2);
-}
-
-// Dibuja un gráfico de barras (ingresos vs egresos) de los últimos 6 meses.
-function dibujarComparacion() {
-  const datos = mesesRecientes(6).map(d => {
-    let ing = 0, egr = 0;
-    movimientos.forEach(m => {
-      const f = new Date(m.fecha + "T00:00:00");
-      if (f.getFullYear() === d.getFullYear() && f.getMonth() === d.getMonth()) {
-        const v = parseFloat(m.monto) || 0;
-        if (m.tipo === "Ingreso") ing += v; else egr += v;
-      }
-    });
-    return { d, ing, egr };
-  });
-
-  const max = Math.max(1, ...datos.flatMap(x => [x.ing, x.egr]));
-  const W = 340, base = 150, top = 18, bh = base - top, groupW = W / 6, barW = 14, gap = 4;
-
-  let barras = "";
-  datos.forEach((x, i) => {
-    const cx = i * groupW + groupW / 2;
-    const hi = (x.ing / max) * bh, he = (x.egr / max) * bh;
-    barras += `<rect x="${(cx - barW - gap / 2).toFixed(1)}" y="${(base - hi).toFixed(1)}" width="${barW}" height="${hi.toFixed(1)}" rx="2" fill="#2ecc71"><title>${mesAbbr(x.d)} · Ingresos ${fmt(x.ing)}</title></rect>`;
-    barras += `<rect x="${(cx + gap / 2).toFixed(1)}" y="${(base - he).toFixed(1)}" width="${barW}" height="${he.toFixed(1)}" rx="2" fill="#e74c3c"><title>${mesAbbr(x.d)} · Egresos ${fmt(x.egr)}</title></rect>`;
-    barras += `<text x="${cx.toFixed(1)}" y="${base + 16}" text-anchor="middle" font-size="11" fill="#888">${mesAbbr(x.d)}</text>`;
-  });
-
-  const svg = `<svg viewBox="0 0 ${W} ${base + 24}" width="100%" role="img" aria-label="Comparación de los últimos 6 meses">
-    ${barras}
-    <line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="#ddd"></line>
-  </svg>`;
-
-  const leyenda = `<div class="comp-leg">
-    <span><span class="leg-dot" style="background:#2ecc71"></span>Ingresos</span>
-    <span><span class="leg-dot" style="background:#e74c3c"></span>Egresos</span>
-  </div>`;
-  return leyenda + svg;
-}
-
-// -------------------- Exportar a Excel --------------------
-// Carga la librería de Excel (SheetJS) solo cuando hace falta.
-function cargarSheetJS() {
-  return new Promise((resolve, reject) => {
-    if (window.XLSX) return resolve(window.XLSX);
-    const s = document.createElement("script");
-    s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
-    s.onload = () => resolve(window.XLSX);
-    s.onerror = () => reject(new Error("No se pudo cargar la librería de Excel. Revisa tu conexión a internet."));
-    document.head.appendChild(s);
-  });
-}
-
-async function exportarExcel(btn) {
-  const delMes = movimientos
-    .filter(m => mismoMes(m.fecha))
-    .slice()
-    .sort((a, b) => a.fecha.localeCompare(b.fecha));
-  if (delMes.length === 0) { alert("No hay movimientos este mes para exportar."); return; }
-
-  if (btn) { btn.disabled = true; btn.textContent = "Preparando…"; }
-
-  try {
-    const XLSX = await cargarSheetJS();
-    const ws = XLSX.utils.aoa_to_sheet(aoaMovimientos(delMes));
-    ws["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 30 }, { wch: 16 }, { wch: 12 }];
-
-    const wb = XLSX.utils.book_new();
-    const nombreMes = mesActual.toLocaleDateString("es-AR", { month: "long", year: "numeric" });
-    XLSX.utils.book_append_sheet(wb, ws, nombreMes.slice(0, 31));
-    XLSX.writeFile(wb, `Billetera ${nombreMes}.xlsx`);
-  } catch (e) {
-    alert(e.message || "No se pudo exportar.");
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "⬇️ Exportar mes a Excel"; }
-  }
-}
-
-// Construye las filas (con encabezado y totales) de una lista de movimientos.
-function aoaMovimientos(lista) {
-  let ing = 0, egr = 0;
-  const filas = lista.map(m => {
-    const monto = parseFloat(m.monto) || 0;
-    if (m.tipo === "Ingreso") ing += monto; else egr += monto;
-    return [m.fecha, m.tipo, m.descripcion || "", m.categoria || "Otros", monto];
-  });
-  return [
-    ["Fecha", "Tipo", "Descripción", "Categoría", "Monto"],
-    ...filas,
-    [],
-    ["", "", "", "Ingresos", ing],
-    ["", "", "", "Egresos", egr],
-    ["", "", "", "Balance", ing - egr]
-  ];
-}
-
-// Exporta TODO el año que se está viendo: una hoja resumen por mes + una hoja con todos los movimientos.
-async function exportarAnio(btn) {
-  const anio = mesActual.getFullYear();
-  const delAnio = movimientos
-    .filter(m => new Date(m.fecha + "T00:00:00").getFullYear() === anio)
-    .slice()
-    .sort((a, b) => a.fecha.localeCompare(b.fecha));
-  if (delAnio.length === 0) { alert("No hay movimientos en " + anio + " para exportar."); return; }
-
-  if (btn) { btn.disabled = true; btn.textContent = "Preparando…"; }
-
-  try {
-    const XLSX = await cargarSheetJS();
-
-    // Hoja "Resumen": una fila por mes con movimientos.
-    const resumen = [["Mes", "Ingresos", "Egresos", "Balance"]];
-    let totIng = 0, totEgr = 0;
-    for (let mIdx = 0; mIdx < 12; mIdx++) {
-      const delMes = delAnio.filter(m => new Date(m.fecha + "T00:00:00").getMonth() === mIdx);
-      if (delMes.length === 0) continue;
-      let ing = 0, egr = 0;
-      delMes.forEach(m => { const v = parseFloat(m.monto) || 0; if (m.tipo === "Ingreso") ing += v; else egr += v; });
-      totIng += ing; totEgr += egr;
-      const nombre = new Date(anio, mIdx, 1).toLocaleDateString("es-AR", { month: "long" });
-      resumen.push([nombre, ing, egr, ing - egr]);
-    }
-    resumen.push([], ["TOTAL", totIng, totEgr, totIng - totEgr]);
-
-    const wb = XLSX.utils.book_new();
-    const wsR = XLSX.utils.aoa_to_sheet(resumen);
-    wsR["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
-    XLSX.utils.book_append_sheet(wb, wsR, "Resumen " + anio);
-
-    const wsM = XLSX.utils.aoa_to_sheet(aoaMovimientos(delAnio));
-    wsM["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 30 }, { wch: 16 }, { wch: 12 }];
-    XLSX.utils.book_append_sheet(wb, wsM, "Movimientos");
-
-    XLSX.writeFile(wb, `Billetera año ${anio}.xlsx`);
-  } catch (e) {
-    alert(e.message || "No se pudo exportar.");
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "📅 Exportar año entero a Excel"; }
-  }
-}
-
-function formatoFechaCorta(fechaStr) {
-  const f = new Date(fechaStr + "T00:00:00");
-  return `${String(f.getDate()).padStart(2,"0")}/${String(f.getMonth()+1).padStart(2,"0")}`;
-}
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-}
-</script>
+<script src="parsers.js?v=2"></script>
+<script src="app.js?v=2"></script>
+<script src="grupos.js?v=2"></script>
 </body>
 </html>
