@@ -55,7 +55,7 @@
     "Vivienda": ["alquiler", "expensas", "luz", "gas", "agua", "edenor", "edesur", "metrogas", "aysa", "abl",
       "ferreteria", "plomero", "electricista", "muebles", "easy", "sodimac"],
     "Transporte": ["uber", "cabify", "taxi", "sube", "peaje", "colectivo", "tren", "subte", "estacionamiento", "didi",
-      "pasaje", "vuelo", "aerolineas", "mecanico", "taller", "lavadero", "autopista", "ausa"],
+      "uberrides", "ubertrip", "pasaje", "vuelo", "aerolineas", "mecanico", "taller", "lavadero", "autopista", "ausa"],
     "Salud": ["farmacia", "farmacity", "medico", "obra social", "prepaga", "osde", "swiss medical", "dentista",
       "odontologo", "psicologo", "terapia", "remedios", "medicamentos", "optica", "analisis", "galeno", "medife"],
     "Servicios": ["netflix", "spotify", "disney", "youtube", "hbo", "max", "personal", "claro", "movistar", "telecentro",
@@ -424,7 +424,8 @@
         .replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
       if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) { if (!esCargo) return; desc = linea.replace(RE_IMPORTE_RES, "").trim(); }
 
-      const usd = /u\$s|usd|dolar|us\$/.test(n);
+      // Compras en el exterior: el importe del resumen viene en dólares, no en pesos.
+      const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/.test(n);
       const esPago = /\bpago\b|\bgracias\b|devolucion|reintegro|\bbonif|\bajuste|nota de credito/.test(n);
       const item = {
         fecha: fecha || ultimaFecha || isoDe(hoy),
@@ -434,7 +435,7 @@
         tipo: "Egreso",
         moneda: usd ? "USD" : "ARS",
         incluir: !negativo && !usd && !(esPago && !esCargo),
-        nota: usd ? "En dólares" : (negativo || (esPago && !esCargo)) ? "Pago o devolución" : ""
+        nota: usd ? "En dólares (exterior)" : (negativo || (esPago && !esCargo)) ? "Pago o devolución" : ""
       };
       res.push(item);
     });
