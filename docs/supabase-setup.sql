@@ -233,3 +233,15 @@ revoke all on function public.unirse_a_grupo(text, text, text) from public, anon
 grant execute on function public.ver_grupo_por_codigo(text) to authenticated;
 grant execute on function public.unirse_a_grupo(text, text, text) to authenticated;
 grant execute on function public.es_del_grupo(uuid) to authenticated;
+
+-- ---- Permisos para la app --------------------------------------------------
+-- En proyectos nuevos de Supabase las tablas no siempre quedan habilitadas para
+-- la app automáticamente. Se habilitan acá solo para usuarios con sesión
+-- iniciada; qué filas ve cada uno lo siguen decidiendo las políticas de arriba.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete
+  on public.movimientos, public.grupos, public.grupo_accesos, public.grupo_gastos
+  to authenticated;
+
+-- Avisar a la API que hay tablas nuevas.
+notify pgrst, 'reload schema';
