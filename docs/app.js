@@ -790,6 +790,20 @@ function leerRevision() {
     f.querySelectorAll("[data-k]").forEach(c => { x[c.dataset.k] = c.dataset.k === "monto" ? I.parseMonto(c.value) : c.value; });
   });
 }
+// Explica el "saldo a pagar" del banco: saldo anterior - pagos + consumos + impuestos.
+function saldoBanco(b, consumos, cargos) {
+  if (b.saldoActual == null) return "";
+  const ant = b.saldoAnterior || 0, pag = b.pagos || 0;
+  const calculado = Math.round((ant - pag + consumos + cargos) * 100) / 100;
+  const dif = Math.round((calculado - b.saldoActual) * 100) / 100;
+  const arrastre = Math.round((ant - pag) * 100) / 100;
+  const detalle = `consumos ${fmt(consumos)} + impuestos ${fmt(cargos)}`
+    + (arrastre > 0 ? ` + ${fmt(arrastre)} que quedaba sin pagar del resumen anterior` : arrastre < 0 ? ` − ${fmt(-arrastre)} que pagaste de más el mes pasado` : "");
+  return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">Saldo a pagar según el banco: <b>${fmt(b.saldoActual)}</b> `
+    + (Math.abs(dif) < 0.01 ? `<span class="pos">✓ cierra</span>` : `<span class="neg">✗ con lo leído daría ${fmt(calculado)} (diferencia ${fmt(Math.abs(dif))})</span>`)
+    + `<br><span class="muted" style="font-size:13px">= ${detalle}</span></div>`;
+}
+
 // Agrega a la lista un renglón del resumen que el lector había dejado afuera.
 A.rvSumar = t => {
   leerRevision();
@@ -824,7 +838,8 @@ A.rvTotal = () => {
     $("rv-sumas").innerHTML = `Consumos en pesos: <b>${fmt(neto("ARS"))}</b> (${cuantos("ARS")})${control(neto("ARS"), b.pesos, "ARS")}`
       + (cuantos("USD") || b.usd ? `<br>Consumos en dólares: <b>${fmtM(neto("USD"), "USD")}</b> (${cuantos("USD")})${control(neto("USD"), b.usd, "USD")}` : "")
       + (cargos.length ? `<br>Impuestos y cargos: <b>${fmt(cargos.reduce((a, x) => a + (x.monto || 0), 0))}</b> (${cargos.length})` : "")
-      + `<br>Seleccionados para guardar: <b>${dosMonedas(tot)}</b> (${sel.length})`;
+      + `<br>Seleccionados para guardar: <b>${dosMonedas(tot)}</b> (${sel.length})`
+      + saldoBanco(b, neto("ARS"), cargos.filter(x => mon(x) === "ARS").reduce((a, x) => a + (x.monto || 0), 0));
   }
 };
 A.guardarRevision = async () => {

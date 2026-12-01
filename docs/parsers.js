@@ -406,6 +406,16 @@
         // Totales y saldos que imprime el banco: sirven para comparar con lo leído.
         if (/total consumos|saldo actual|saldo anterior|su pago|pago minimo/.test(n) && !/plan v/.test(n) && linea.length < 100) {
           if (o.totales) o.totales.push(linea);
+          // Datos para verificar el saldo a pagar: saldo anterior - pagos + consumos + impuestos.
+          if (o.banco) {
+            let mm;
+            if (o.banco.saldoAnterior == null && (mm = linea.match(/saldo anterior\D*?(-?[\d.]+,\d{2})/i))) o.banco.saldoAnterior = parseMonto(mm[1]);
+            if (o.banco.saldoActual == null && (mm = linea.match(/saldo actual\D*?(-?[\d.]+,\d{2})/i))) o.banco.saldoActual = parseMonto(mm[1]);
+            if (/su pago/.test(n) && /^\D{0,3}\d{1,2}[.\/-]\d{1,2}/.test(linea)) {
+              const v = importes.map(parseMonto);
+              o.banco.pagos = redondear((o.banco.pagos || 0) + Math.abs(dosColumnas ? v[0] : v[v.length - 1]));
+            }
+          }
           if (o.banco && /total consumos/.test(n) && importes.length >= (dosColumnas ? 2 : 1)) {
             const v = importes.map(parseMonto);
             o.banco.pesos = redondear((o.banco.pesos || 0) + (dosColumnas ? v[v.length - 2] : v[v.length - 1]));
