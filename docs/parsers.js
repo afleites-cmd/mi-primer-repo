@@ -402,6 +402,16 @@
     let fechaCierre = null;
     limpias.some(l => /estado de cuenta al|cierre actual/i.test(l) && (fechaCierre = buscarFecha(norm(l), hoy)));
 
+    // Fecha de vencimiento (cuándo se paga): en la misma línea o en la de abajo del título.
+    if (o.banco) limpias.some((l, i) => {
+      const n = norm(l);
+      if (!/^vencimiento( actual)?\b/.test(n) || /anterior|proximo/.test(n.slice(0, 24))) return false;
+      const sig = limpias[i + 1] || "";
+      const f = buscarFecha(n.slice(0, 40), hoy) || (/^\d{1,2}[\s\/\-.]/.test(sig) ? buscarFecha(norm(sig).slice(0, 14), hoy) : null);
+      if (f) o.banco.vencimiento = f;
+      return !!f;
+    });
+
     limpias.forEach(cruda => {
       // Al leer un PDF, la app marca en qué columna (PESOS o DOLAR) está el último importe.
       const marca = cruda.match(/\s?«(USD|ARS)»$/);
