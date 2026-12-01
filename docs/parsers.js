@@ -47,22 +47,22 @@
     "Servicios", "Compras", "Ocio", "Educación", "Impuestos", "Sueldos", "Otros"];
 
   const PALABRAS_CAT = {
-    "Combustible": ["nafta", "combustible", "ypf", "shell", "axion", "gnc", "gasoil", "estacion de servicio", "puma energy"],
+    "Combustible": ["nafta", "combustible", "ypf", "shell", "shellbox", "axion", "gnc", "gasoil", "estacion de servicio", "puma energy"],
     "Comida": ["super", "supermercado", "almuerzo", "cena", "desayuno", "merienda", "comida", "restaurante", "restaurant",
       "resto", "delivery", "pedidosya", "pedidos ya", "rappi", "cafe", "cafeteria", "panaderia", "verduleria",
       "carniceria", "coto", "carrefour", "jumbo", "disco", "changomas", "mcdonald", "burger", "helado", "heladeria",
-      "kiosco", "pizza", "empanadas", "asado", "parrilla", "sushi", "almacen", "fiambreria", "dietetica", "mostaza", "bebidas"],
+      "kiosco", "pizza", "pedidosya", "starbucks", "churros", "bkf", "empanadas", "asado", "parrilla", "sushi", "almacen", "fiambreria", "dietetica", "mostaza", "bebidas"],
     "Vivienda": ["alquiler", "expensas", "luz", "gas", "agua", "edenor", "edesur", "metrogas", "aysa", "abl",
       "ferreteria", "plomero", "electricista", "muebles", "easy", "sodimac"],
     "Transporte": ["uber", "cabify", "taxi", "sube", "peaje", "colectivo", "tren", "subte", "estacionamiento", "didi",
-      "uberrides", "ubertrip", "pasaje", "vuelo", "aerolineas", "mecanico", "taller", "lavadero", "autopista", "ausa"],
+      "uberrides", "ubertrip", "ubr", "pasaje", "vuelo", "aerolineas", "mecanico", "taller", "lavadero", "autopista", "ausa"],
     "Salud": ["farmacia", "farmacity", "medico", "obra social", "prepaga", "osde", "swiss medical", "dentista",
       "odontologo", "psicologo", "terapia", "remedios", "medicamentos", "optica", "analisis", "galeno", "medife"],
     "Servicios": ["netflix", "spotify", "disney", "youtube", "hbo", "max", "personal", "claro", "movistar", "telecentro",
       "fibertel", "flow", "google", "apple", "icloud", "internet", "celular", "telefono", "suscripcion", "prime video",
       "chatgpt", "openai", "microsoft", "directv", "cablevision"],
     "Compras": ["mercadolibre", "mercado libre", "merpago", "ropa", "zapatillas", "amazon", "shopping", "regalo",
-      "fravega", "garbarino", "musimundo", "zara", "nike", "adidas", "tienda", "libreria", "perfumeria"],
+      "fravega", "duty free", "lojas", "acessorios", "garbarino", "musimundo", "zara", "nike", "adidas", "tienda", "libreria", "perfumeria"],
     "Ocio": ["cine", "teatro", "bar", "salida", "entradas", "recital", "boliche", "cerveza", "birra", "juego",
       "steam", "playstation", "gimnasio", "gym", "cancha", "futbol", "hotel", "airbnb", "viaje", "vacaciones"],
     "Educación": ["colegio", "universidad", "facultad", "curso", "libro", "libros", "capacitacion", "matricula", "udemy"],
@@ -377,25 +377,41 @@
   }
 
   // ------------------------------------------------------ Resumen de tarjeta
-  const RE_IMPORTE_RES = /-?\s?\d{1,3}(?:\.\d{3})*,\d{2}-?(?!\d)/g;
-  const RE_OMITIR = /saldo anterior|saldo actual|saldo pendiente|saldo total|su pago|pago en pesos|pago en dolares|pago minimo|total a pagar|total consumos|total del periodo|total tarjeta|\btotales?\b|limite|tasa nominal|tasa efectiva|\btna\b|\btea\b|\bcft\b|vencimiento|proximo cierre|cierre actual|cierre anterior|subtotal|credito disponible|plan v|pagina \d|hoja \d/;
+  // Importes con formato argentino (1.234,56 o 1234,56). No toma porcentajes ni tasas.
+  const RE_IMPORTE_RES = /(?<![\d.,])-?\s?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}-?(?![\d.,]*\d|\s?%)/g;
+  const RE_OMITIR = /saldo anterior|saldo actual|saldo pendiente|saldo total|su pago|pago en pesos|pago en dolares|pago minimo|pago min\b|total a pagar|total consumos|total del periodo|total tarjeta|\btotales?\b|limite|tasa nominal|tasa efectiva|\btna\b|\btea\b|\btem\b|\bcft|vencimiento|proximo cierre|proximo vto|cierre actual|cierre anterior|subtotal|credito disponible|plan v|pagina \d|hoja \d|debitaremos|puntos|puntaje|cuotas de \$|cuotas a vencer|financiable/;
   const RE_CARGO = /impuesto|imp\.? ?de ?sellos|\biva\b|percep|interes|comision|seguro de vida|cargo|db\.? ?rg|iibb|ing\.? brutos|mantenimiento|renovacion/;
+  const RE_MONEDA_EXT = /\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/;
 
-  // Lista de líneas de texto de un resumen -> consumos detectados.
-  // Cada consumo: {fecha, descripcion, monto, categoria, tipo, moneda, incluir, nota}
+  // Lista de líneas de texto de un resumen -> renglones detectados.
+  // Cada uno: {fecha, descripcion, monto, categoria, tipo, moneda, clase, incluir, nota}
+  //   clase: "consumo" | "cargo" (impuestos, intereses) | "devolucion"
+  // opciones.descartadas / opciones.totales: listas que se completan para mostrar al usuario.
+  // opciones.banco: se completa con {pesos, usd} del renglón "Total Consumos" si aparece.
   function interpretarResumen(lineas, opciones) {
     const o = opciones || {}, hoy = o.hoy || new Date();
     const res = [];
     let ultimaFecha = null;
-    (lineas || []).forEach(cruda => {
-      const linea = String(cruda || "").replace(/\s+/g, " ").trim();
+    const limpias = (lineas || []).map(c => String(c || "").replace(/\s+/g, " ").trim());
+    // Hay resúmenes (Visa Banco Nación, entre otros) con DOS columnas de importe en cada
+    // renglón: PESOS y DOLAR. Una de las dos viene en 0,00.
+    const dosColumnas = limpias.some(l => /\bpesos\s+d[oó]lar(es)?\b/i.test(l));
+
+    limpias.forEach(linea => {
       if (linea.length < 8) return;
       const n = norm(linea);
       const importes = linea.match(RE_IMPORTE_RES);
       if (!importes) return;
       if (RE_OMITIR.test(n)) {
         // Totales y saldos que imprime el banco: sirven para comparar con lo leído.
-        if (o.totales && /total|saldo actual|saldo anterior|su pago|pago en/.test(n)) o.totales.push(linea);
+        if (/total consumos|saldo actual|saldo anterior|su pago|pago minimo/.test(n) && !/plan v/.test(n) && linea.length < 100) {
+          if (o.totales) o.totales.push(linea);
+          if (o.banco && /total consumos/.test(n) && importes.length >= (dosColumnas ? 2 : 1)) {
+            const v = importes.map(parseMonto);
+            o.banco.pesos = redondear((o.banco.pesos || 0) + (dosColumnas ? v[v.length - 2] : v[v.length - 1]));
+            if (dosColumnas) o.banco.usd = redondear((o.banco.usd || 0) + v[v.length - 1]);
+          }
+        }
         return;
       }
 
@@ -410,47 +426,66 @@
         fecha = armarFecha(+m[1], MESES[m[2]], m[3] ? +m[3] : null, hoy);
         resto = linea.slice(m[0].length);
       }
-      const esCargo = !fecha && RE_CARGO.test(n);
+      const cargoPorTexto = RE_CARGO.test(n);
+      const sinFechaCargo = !fecha && cargoPorTexto && !dosColumnas && linea.length < 90;
       // Renglón con importe pero sin fecha reconocible: se guarda aparte para que
       // el usuario pueda sumarlo a mano si era un consumo.
-      const descartar = () => { if (o.descartadas) o.descartadas.push({ texto: linea, fecha: ultimaFecha, importe: importes[importes.length - 1] }); };
-      if (!fecha && !esCargo) { descartar(); return; }
+      const descartar = () => {
+        if (o.descartadas && linea.replace(RE_IMPORTE_RES, "").replace(/[^a-záéíóúñ]/gi, "").length >= 4)
+          o.descartadas.push({ texto: linea, fecha: ultimaFecha, importe: importes[importes.length - 1] });
+      };
+      if (!fecha && !sinFechaCargo) { descartar(); return; }
       if (fecha) ultimaFecha = fecha;
 
-      // Importe: el último de la línea. Negativo (o con "-" al final) = devolución / pago.
-      const ultimo = importes[importes.length - 1];
-      const valor = parseMonto(ultimo);
+      // ¿Cuál es el importe y en qué moneda?
+      const valores = importes.map(parseMonto);
+      const ult = valores[valores.length - 1], ant = valores.length > 1 ? valores[valores.length - 2] : null;
+      let valor, moneda;
+      if (dosColumnas && ant != null) {
+        if (ult !== 0 && ant === 0) { valor = ult; moneda = "USD"; }
+        else if (ult === 0) { valor = ant; moneda = "ARS"; }
+        else { descartar(); return; }             // las dos columnas con importe: no es un consumo
+      } else if (ant != null && ult === 0 && ant !== 0) {
+        valor = ant; moneda = "ARS";              // "12.345,67 0,00" aunque no haya encabezado
+      } else {
+        valor = ult;
+        moneda = /u\$s|us\$|dolar/.test(n) || RE_MONEDA_EXT.test(n) ? "USD" : "ARS";
+      }
       if (isNaN(valor) || valor === 0) return;
-      const negativo = /^-|-$/.test(ultimo.trim());
+      const negativo = valor < 0;
+      if (negativo && /\bpago\b|\bgracias\b/.test(n)) return;      // un pago de la tarjeta, no un consumo
 
       // Descripción: lo que queda entre la fecha y el primer importe.
       let desc = resto;
       const pos = desc.indexOf(importes[0].trim());
       if (pos > 0) desc = desc.slice(0, pos);
       let cuota = "";
-      const mc = desc.match(/(?:\bC(?:UOTA)?\.?\s?)?(\d{1,2})\s?\/\s?(\d{1,2})\s*$/i) || desc.match(/\bC(?:UOTA)?\.?\s?(\d{1,2})\s?\/\s?(\d{1,2})\b/i);
+      const mc = desc.match(/\bC(?:UOTA)?\.?\s?(\d{1,2})\s?\/\s?(\d{1,2})\b/i) || desc.match(/(\d{1,2})\s?\/\s?(\d{1,2})\s*$/);
       if (mc && +mc[1] <= +mc[2] && +mc[2] <= 60) { cuota = ` (cuota ${+mc[1]}/${+mc[2]})`; desc = desc.replace(mc[0], " "); }
       desc = desc.replace(/^[\s*\-:]+/, "")
         .replace(/^\d{4,}\*?\s+/, "")            // nro. de cupón al principio
         .replace(/\s+\d{4,}\*?\s*$/, "")         // nro. de cupón al final
-        .replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
-      if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) { if (!esCargo) { descartar(); return; } desc = linea.replace(RE_IMPORTE_RES, "").trim(); }
+        .replace(/^DLO?\*/i, "")                 // prefijo del procesador de pagos (dLocal)
+        .replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim()
+        .replace(/[\s($:\-]+$/, "").replace(/\s+P$/, "")                       // "IMPUESTO DE SELLOS P $"
+        .replace(/\s+(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)$/i, "")     // moneda original de la compra
+        .trim();
+      if (desc.replace(/[^a-záéíóúñ]/gi, "").length < 2) {
+        if (!sinFechaCargo) { descartar(); return; }
+        desc = linea.replace(RE_IMPORTE_RES, "").trim();
+      }
 
-      // Compras en el exterior: el importe del resumen viene en dólares, no en pesos.
-      const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/.test(n);
-      const esPago = /\bpago\b|\bgracias\b|devolucion|reintegro|\bbonif|\bajuste|nota de credito/.test(n);
-      const item = {
+      const clase = negativo ? "devolucion" : cargoPorTexto ? "cargo" : "consumo";
+      res.push({
         fecha: fecha || ultimaFecha || isoDe(hoy),
-        descripcion: (capitalizar(desc.toLowerCase()) + cuota).slice(0, 80),
+        descripcion: ((negativo ? "Devolución: " : "") + capitalizar(desc.toLowerCase()) + cuota).slice(0, 80),
         monto: redondear(Math.abs(valor)),
-        categoria: esCargo ? "Impuestos" : adivinarCategoria(desc, o.categorias),
-        tipo: "Egreso",
-        moneda: usd ? "USD" : "ARS",
-        credito: negativo || (esPago && !esCargo),
-        incluir: !negativo && !usd && !(esPago && !esCargo),
-        nota: (negativo || (esPago && !esCargo)) ? "Pago o devolución" : usd ? "En dólares" : ""
-      };
-      res.push(item);
+        categoria: clase === "cargo" ? "Impuestos" : adivinarCategoria(desc, o.categorias),
+        tipo: negativo ? "Ingreso" : "Egreso",
+        moneda, clase,
+        incluir: true,
+        nota: negativo ? "Devolución" : moneda === "USD" ? "En dólares" : ""
+      });
     });
     return res;
   }

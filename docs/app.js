@@ -731,8 +731,8 @@ A.cargarResumen = async () => {
   hojaProgreso("Leyendo el resumen");
   try {
     const texto = await leerArchivo(file);
-    const descartadas = [], totales = [];
-    const items = I.interpretarResumen(texto.split(/\r?\n/), { categorias: categorias(), descartadas, totales });
+    const descartadas = [], totales = [], banco = {};
+    const items = I.interpretarResumen(texto.split(/\r?\n/), { categorias: categorias(), descartadas, totales, banco });
     if (!items.length) {
       abrirHoja("No encontré consumos", `<p class="muted">No pude reconocer renglones con fecha e importe en ese archivo. Funciona mejor con el <b>PDF original</b> que descargás del banco (no una foto).</p>
         <div class="acciones-fila col"><button class="btn" data-a="cargarResumen">Probar con otro archivo</button><button class="btn sec" data-a="nuevoMov">Cargar a mano</button></div>`);
@@ -740,10 +740,10 @@ A.cargarResumen = async () => {
     }
     // Marcar los que ya están cargados (misma fecha y mismo monto) para no duplicar.
     // Los consumos en dólares se guardan en dólares (si la base ya lo permite).
-    if (cap.usd) items.forEach(x => { if (x.moneda === "USD" && !x.credito) x.incluir = true; });
+    if (!cap.usd) items.forEach(x => { if (x.moneda === "USD") x.incluir = false; });
     const ya = new Set(movimientos.map(m => m.fecha + "|" + mon(m) + "|" + Number(m.monto).toFixed(2)));
     items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + mon(x) + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
-    abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales });
+    abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales, banco });
   } catch (e) {
     abrirHoja("No pude leer el archivo", `<p class="muted">${esc(e.message || "Ocurrió un error al leer el archivo.")}</p>
       <div class="acciones-fila"><button class="btn" data-a="cargarResumen">Probar de nuevo</button></div>`);
@@ -764,7 +764,7 @@ function abrirRevision(items, opc) {
     ${rv.origen === "resumen" ? `<div class="card" style="margin-top:12px;padding:14px">
       <b>Para comparar con tu resumen</b><div id="rv-sumas" class="num" style="margin-top:6px;font-size:14px"></div>
       ${rv.totales && rv.totales.length ? `<div class="muted" style="margin-top:8px;font-size:13px">Totales que figuran en el resumen:<br>${[...new Set(rv.totales)].slice(0, 8).map(esc).join("<br>")}</div>` : ""}
-      <p class="muted" style="margin-top:8px;font-size:13px">El total a pagar del banco también incluye saldo anterior, pagos, impuestos e intereses, así que puede no coincidir con la suma de consumos.</p></div>` : ""}
+      <p class="muted" style="margin-top:8px;font-size:13px">Las devoluciones se cargan como ingreso y ya están restadas de los consumos. El saldo a pagar del banco además incluye saldo anterior, pagos e impuestos.</p></div>` : ""}
     <div id="rv-lista">${rv.items.map((x, i) => `
       <div class="rev ${x.incluir ? "" : "off"}" data-n="${i}">
         <input type="checkbox" ${x.incluir ? "checked" : ""} data-c="rvCheck" aria-label="Incluir">
@@ -798,7 +798,7 @@ A.rvSumar = t => {
   const usd = /u\$s|us\$|dolar|\b(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)\b/i.test(d.texto);
   const desc = d.texto.replace(/-?\s?\d{1,3}(?:\.\d{3})*,\d{2}-?/g, " ").replace(/[*_|]+/g, " ").replace(/\s{2,}/g, " ").trim();
   opc.items.push({ fecha: d.fecha || hoyISO(), descripcion: desc.charAt(0).toUpperCase() + desc.slice(1).toLowerCase(), monto: Math.abs(valor),
-    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", incluir: cap.usd || !usd, nota: usd ? "En dólares" : "Sumado a mano" });
+    categoria: I.adivinarCategoria(desc, categorias()), tipo: "Egreso", moneda: usd ? "USD" : "ARS", clase: "consumo", incluir: cap.usd || !usd, nota: usd ? "En dólares" : "Sumado a mano" });
   opc.verDescartadas = true;
   abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
 };
@@ -812,14 +812,18 @@ A.rvTotal = () => {
   $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${dosMonedas(tot)})` : "Nada seleccionado";
   $("rv-guardar").disabled = !sel.length;
   if ($("rv-sumas")) {
-    const suma = (f) => rv.items.filter(f).reduce((a, x) => a + (x.monto || 0), 0);
-    const pesos = rv.items.filter(x => x.moneda !== "USD" && !/Pago o devolución/.test(x.nota || ""));
-    const usd = rv.items.filter(x => x.moneda === "USD" && !/Pago o devolución/.test(x.nota || ""));
-    const dev = rv.items.filter(x => /Pago o devolución/.test(x.nota || "") && x.moneda !== "USD");
-    if (!sel.length) tot.ARS = 0;
-    $("rv-sumas").innerHTML = `Consumos en pesos leídos: <b>${fmt(suma(x => pesos.includes(x)))}</b> (${pesos.length})`
-      + (usd.length ? `<br>Consumos en dólares leídos: <b>${fmtM(suma(x => usd.includes(x)), "USD")}</b> (${usd.length})` : "")
-      + (dev.length ? `<br>Pagos y devoluciones: <b>${fmt(suma(x => dev.includes(x)))}</b> (${dev.length})` : "")
+    // Consumos netos (compras menos devoluciones), sin impuestos: es lo que el banco llama "Total Consumos".
+    const neto = moneda => rv.items.filter(x => mon(x) === moneda && x.clase !== "cargo")
+      .reduce((a, x) => a + (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0), 0);
+    const cuantos = moneda => rv.items.filter(x => mon(x) === moneda && x.clase !== "cargo").length;
+    const cargos = rv.items.filter(x => x.clase === "cargo");
+    const b = rv.banco || {};
+    const control = (leido, delBanco, moneda) => delBanco == null ? ""
+      : Math.abs(leido - delBanco) < 0.01 ? ` <span class="pos">✓ coincide con el resumen</span>`
+      : ` <span class="neg">✗ el resumen dice ${fmtM(delBanco, moneda)} (diferencia ${fmtM(Math.abs(leido - delBanco), moneda)})</span>`;
+    $("rv-sumas").innerHTML = `Consumos en pesos: <b>${fmt(neto("ARS"))}</b> (${cuantos("ARS")})${control(neto("ARS"), b.pesos, "ARS")}`
+      + (cuantos("USD") || b.usd ? `<br>Consumos en dólares: <b>${fmtM(neto("USD"), "USD")}</b> (${cuantos("USD")})${control(neto("USD"), b.usd, "USD")}` : "")
+      + (cargos.length ? `<br>Impuestos y cargos: <b>${fmt(cargos.reduce((a, x) => a + (x.monto || 0), 0))}</b> (${cargos.length})` : "")
       + `<br>Seleccionados para guardar: <b>${dosMonedas(tot)}</b> (${sel.length})`;
   }
 };
