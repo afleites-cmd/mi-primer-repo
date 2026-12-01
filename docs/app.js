@@ -763,7 +763,7 @@ A.cargarResumen = async () => {
       if (!x.incluir) return;
       const enVenc = banco.vencimiento ? tomar(clave(banco.vencimiento, x)) : null;
       const enCompra = enVenc ? null : tomar(clave(x.fecha, x));
-      if (enVenc) { x.incluir = false; x.nota = "Ya estaba cargado"; }
+      if (enVenc) { x.incluir = false; x.nota = "Ya estaba cargado"; x.existente = enVenc; x.yaEnFecha = true; }
       else if (enCompra) { x.incluir = false; x.nota = "Ya estaba cargado"; x.existente = enCompra; }
     });
     abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales, banco });
@@ -783,7 +783,8 @@ function abrirRevision(items, opc) {
     if (rv.banco && rv.banco.vencimiento) rv.fechaFija = rv.banco.vencimiento;
   }
   const fijo = rv.modoFecha === "fija";
-  const movidos = rv.items.filter(x => x.existente).length;
+  const movidos = rv.items.filter(x => x.existente && !x.yaEnFecha).length;
+  const yaCargados = rv.items.filter(x => x.existente).length;
   abrirHoja(rv.titulo, `
     ${rv.aviso ? `<div class="entendi">${rv.aviso}</div>` : ""}
     <p class="muted" style="margin-top:8px">Destildá lo que no quieras cargar y corregí lo que haga falta.</p>
@@ -797,6 +798,10 @@ function abrirRevision(items, opc) {
       <b>Para comparar con tu resumen</b><div id="rv-sumas" class="num" style="margin-top:6px;font-size:14px"></div>
       ${rv.totales && rv.totales.length ? `<div class="muted" style="margin-top:8px;font-size:13px">Totales que figuran en el resumen:<br>${[...new Set(rv.totales)].slice(0, 8).map(esc).join("<br>")}</div>` : ""}
       <p class="muted" style="margin-top:8px;font-size:13px">Las devoluciones se cargan como ingreso y ya están restadas de los consumos. El saldo a pagar del banco además incluye saldo anterior, pagos e impuestos.</p></div>` : ""}
+    <div class="acciones-fila" style="margin-top:12px;align-items:center">
+      <button class="btn chico sec" data-a="rvTodos" data-v="1">Seleccionar todo</button>
+      <button class="btn chico sec" data-a="rvTodos" data-v="0">Ninguno</button></div>
+    ${yaCargados ? `<p class="muted" style="margin-top:8px;font-size:13px">${yaCargados} ya estaban cargados y vienen destildados. Si los tildás, <b>se actualizan</b> con lo que ves acá (fecha, monto, categoría): no se duplican.</p>` : ""}
     <div id="rv-lista">${rv.items.map((x, i) => `
       <div class="rev ${x.incluir ? "" : "off"}" data-n="${i}">
         <input type="checkbox" ${x.incluir ? "checked" : ""} data-c="rvCheck" aria-label="Incluir">
@@ -848,6 +853,11 @@ A.rvSumar = t => {
   opc.verDescartadas = true;
   abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
 };
+A.rvTodos = t => {
+  const si = t.dataset.v === "1";
+  document.querySelectorAll("#rv-lista .rev").forEach(f => { f.querySelector("[data-c=rvCheck]").checked = si; f.classList.toggle("off", !si); });
+  A.rvTotal();
+};
 A.rvCheck = t => { t.closest(".rev").classList.toggle("off", !t.checked); A.rvTotal(); };
 A.rvModo = t => { setTimeout(A.rvTotal, 0); rv.modoFecha = t.dataset.m; [...$("rv-modo").children].forEach(b => b.classList.toggle("on", b === t)); $("rv-fija").classList.toggle("hidden", rv.modoFecha !== "fija"); };
 A.rvTotal = () => {
@@ -855,8 +865,9 @@ A.rvTotal = () => {
   const sel = rv.items.filter(x => x.incluir);
   const tot = { ARS: 0, USD: 0 };
   sel.forEach(x => { tot[mon(x)] += (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0); });
-  $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${dosMonedas(tot)})` : "Nada seleccionado";
-  const paraMover = rv.items.filter(x => x.existente && !x.incluir).length;
+  const act = sel.filter(x => x.existente).length;
+  $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${dosMonedas(tot)})` + (act ? ` · ${act === sel.length ? "se actualizan" : act + " se actualizan"}` : "") : "Nada seleccionado";
+  const paraMover = rv.items.filter(x => x.existente && !x.yaEnFecha && !x.incluir).length;
   if (!sel.length && paraMover && rv.modoFecha === "fija") $("rv-guardar").textContent = `Pasar ${paraMover} movimientos a la fecha de pago`;
   $("rv-guardar").disabled = !sel.length && !(paraMover && rv.modoFecha === "fija");
   if ($("rv-sumas")) {
@@ -891,27 +902,35 @@ A.guardarRevision = async () => {
   if (rv.conFecha && rv.modoFecha === "fija" && !$("rv-fecha").value) { $("rv-error").textContent = "Elegí la fecha en la que se paga el resumen."; return; }
   if (!cap.usd && sel.some(x => mon(x) === "USD")) { $("rv-error").textContent = "Para guardar consumos en dólares falta actualizar la base (pestaña Cuenta). Destildalos o actualizá primero."; return; }
   const fija = rv.conFecha && rv.modoFecha === "fija" ? $("rv-fecha").value : null;
-  const filas = sel.map(x => {
+  const armar = x => {
     const f = { tipo: x.tipo || "Egreso", descripcion: conCompra(x, fija), monto: x.monto, categoria: x.categoria || "Otros", fecha: fija || x.fecha };
     if (cap.extras) f.origen = rv.origen;
     ponerMoneda(f, mon(x), rv.origen);
     return f;
-  });
+  };
+  // Nuevos: se agregan. Tildados que ya existían: se actualizan (no se duplican).
+  const filas = sel.filter(x => !x.existente).map(armar);
+  const actualizar = sel.filter(x => x.existente);
   // Los que ya estaban cargados con la fecha de compra se pasan a la fecha de pago.
-  const mover = fija && $("rv-mover") && $("rv-mover").checked ? rv.items.filter(x => x.existente && !x.incluir) : [];
+  const mover = fija && $("rv-mover") && $("rv-mover").checked ? rv.items.filter(x => x.existente && !x.yaEnFecha && !x.incluir) : [];
   const btn = $("rv-guardar"); btn.disabled = true; btn.textContent = "Guardando…";
   for (const x of mover) {
     const { error } = await sb.from("movimientos").update({ fecha: fija, descripcion: conCompra(x, fija) }).eq("id", x.existente);
     if (error) { btn.disabled = false; A.rvTotal(); $("rv-error").textContent = "No se pudo mover un movimiento: " + traducirError(error.message); return; }
+  }
+  for (const x of actualizar) {
+    const { error } = await sb.from("movimientos").update(armar(x)).eq("id", x.existente);
+    if (error) { btn.disabled = false; A.rvTotal(); $("rv-error").textContent = "No se pudo actualizar un movimiento: " + traducirError(error.message); return; }
   }
   for (let i = 0; i < filas.length; i += 200) {
     const { error } = await sb.from("movimientos").insert(filas.slice(i, i + 200));
     if (error) { btn.disabled = false; A.rvTotal(); $("rv-error").textContent = "No se pudo guardar: " + traducirError(error.message); return; }
   }
   cerrarHoja();
-  mesActual = fechaDe(fija || filas[0].fecha); mesActual.setDate(1); mesComp = null; vista = "movs";
+  mesActual = fechaDe(fija || sel[0].fecha); mesActual.setDate(1); mesComp = null; vista = "movs";
   await cargarMovimientos();
-  toast(`Se cargaron ${filas.length} movimientos` + (mover.length ? ` y se movieron ${mover.length}` : "") + ` · ${nombreMes(mesActual, true)}`);
+  const hechos = [filas.length ? `${filas.length} nuevos` : "", actualizar.length ? `${actualizar.length} actualizados` : "", mover.length ? `${mover.length} pasados de fecha` : ""].filter(Boolean).join(", ");
+  toast(`Listo: ${hechos} · ${nombreMes(mesActual, true)}`);
 };
 
 // ------------------------------------------------------- Exportar a Excel
