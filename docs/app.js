@@ -724,6 +724,8 @@ function abrirRevision(items, opc) {
     ${rv.conFecha ? `<label class="campo"><span>¿En qué fecha los anoto?</span>
       <div class="seg" id="rv-modo"><button class="on" data-a="rvModo" data-m="compra">La de cada compra</button><button data-a="rvModo" data-m="fija">Todos en una fecha</button></div></label>
       <input type="date" id="rv-fecha" class="hidden" style="margin-top:8px" value="${rv.fechaFija}">` : ""}
+    ${rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b> (compras en el exterior). Vienen destildados para no mezclarlos con pesos. Si querés cargarlos, poné a cuánto tomás el dólar y se convierten:
+      <div class="con-mic" style="margin-top:8px"><input id="rv-cotiz" class="num" inputmode="decimal" placeholder="Pesos por dólar, ej.: 1.450" data-enter="rvConvertir"><button class="btn chico" data-a="rvConvertir">Convertir</button></div></div>` : ""}
     <div id="rv-lista">${rv.items.map((x, i) => `
       <div class="rev ${x.incluir ? "" : "off"}" data-n="${i}">
         <input type="checkbox" ${x.incluir ? "checked" : ""} data-c="rvCheck" aria-label="Incluir">
@@ -743,13 +745,28 @@ function leerRevision() {
     f.querySelectorAll("[data-k]").forEach(c => { x[c.dataset.k] = c.dataset.k === "monto" ? I.parseMonto(c.value) : c.value; });
   });
 }
+// Pasa a pesos los consumos en dólares con la cotización que indique el usuario.
+A.rvConvertir = () => {
+  const c = I.parseMonto($("rv-cotiz").value);
+  if (isNaN(c) || c <= 1) { $("rv-error").textContent = "Escribí la cotización del dólar en pesos."; return; }
+  leerRevision();
+  const opc = rv; const scroll = $("hoja").scrollTop;
+  opc.items.forEach(x => {
+    if (x.moneda !== "USD" || isNaN(x.monto)) return;
+    x.nota = `US$ ${numTxt(x.monto)} a ${fmt(c)}`; x.monto = Math.round(x.monto * c * 100) / 100; x.moneda = "ARS";
+    if (!/\(US\$/.test(x.descripcion)) x.descripcion = String(x.descripcion).replace(/\s+(usd|brl|eur|clp|uyu|pyg|mxn|gbp|cop|pen|bob)$/i, "");
+    x.incluir = true;
+  });
+  abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
+  toast("Convertidos a pesos. Revisalos antes de guardar.");
+};
 A.rvCheck = t => { t.closest(".rev").classList.toggle("off", !t.checked); A.rvTotal(); };
 A.rvModo = t => { rv.modoFecha = t.dataset.m; [...$("rv-modo").children].forEach(b => b.classList.toggle("on", b === t)); $("rv-fecha").classList.toggle("hidden", rv.modoFecha !== "fija"); };
 A.rvTotal = () => {
   leerRevision();
   const sel = rv.items.filter(x => x.incluir);
   const total = sel.reduce((s, x) => s + (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0), 0);
-  $("rv-guardar").textContent = sel.length ? `Cargar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} · ${fmt(total)}` : "Nada seleccionado";
+  $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${fmt(total)})` : "Nada seleccionado";
   $("rv-guardar").disabled = !sel.length;
 };
 A.guardarRevision = async () => {

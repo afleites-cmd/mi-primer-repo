@@ -163,7 +163,7 @@ function vistaGrupo() {
       <button class="rapida" data-a="nuevoPago"><i style="font-size:18px;font-style:normal">⇄</i>Registrar pago</button>
       <button class="rapida" data-a="invitar"><i style="font-size:18px;font-style:normal">🔗</i>Invitar</button>
     </div>
-    <section class="card"><div class="card-head"><h3>Saldos</h3><button class="btn chico sec" data-a="editarGrupo">Integrantes</button></div>
+    <section class="card"><div class="card-head"><h3>Saldos</h3><button class="btn chico sec" data-a="editarGrupo">Editar grupo</button></div>
       ${g.miembros.map(m => `<div class="saldo-fila"><span class="quien"><span class="avatar">${inicial(m.nombre)}</span>${esc(m.nombre)}${m.id === yo ? ` <span class="badge">vos</span>` : conCuenta(g, m.id) ? ` <span class="badge">con cuenta</span>` : ""}</span>
         <span class="cuanto">${textoSaldo(saldos[m.id] || 0)}</span></div>`).join("")}
     </section>
@@ -182,7 +182,11 @@ function vistaGrupo() {
               <span class="txt"><b>${esc(x.descripcion || "Gasto")}</b><small>${f} · Pagó ${esc(x.pagado_por === yo ? "vos" : nombreDe(g, x.pagado_por))}</small></span>
               <span class="monto num">${fmt(x.monto)}<small>${parte ? "tu parte " + fmt(parte) : "no participás"}</small></span></button>`;
       }).join("") : `<div class="vacio">Todavía no hay gastos.<br>Tocá <b>Agregar gasto</b> para cargar el primero.</div>`}</div>
-    </section>`;
+    </section>
+    <div class="acciones-fila col" style="margin-top:18px">
+      ${g.user_id === usuario.id ? `<button class="btn peligro" data-a="egEliminar">Eliminar ${g.tipo === "viaje" ? "este viaje" : g.tipo === "cena" ? "esta cena" : "este grupo"}</button>`
+        : `<button class="btn peligro" data-a="egSalir">Salir del grupo</button>`}
+    </div>`;
 }
 A.actualizarGrupos = async () => { await cargarGrupos(); toast("Actualizado"); };
 
@@ -434,8 +438,9 @@ A.egGuardar = async () => {
 };
 A.egEliminar = async () => {
   if (!confirm("¿Eliminar el grupo con todos sus gastos? No se puede deshacer.")) return;
-  const { error } = await sb.from("grupos").delete().eq("id", grupoId);
-  if (error) { toast("No se pudo eliminar."); return; }
+  const { data, error } = await sb.from("grupos").delete().eq("id", grupoId).select();
+  if (error) { toast("No se pudo eliminar: " + traducirError(error.message)); return; }
+  if (!data || !data.length) { toast("No se pudo eliminar: solo puede hacerlo quien creó el grupo."); return; }
   cerrarHoja(); vista = "grupos"; await cargarGrupos(); toast("Grupo eliminado");
 };
 A.egSalir = async () => {
