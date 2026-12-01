@@ -681,12 +681,24 @@ async function leerArchivo(file) {
     // Reconstruir los renglones: mismos "y" = mismo renglón, ordenados de izquierda a derecha.
     const its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: i.height || Math.abs(i.transform[3]) || 8 }));
     its.sort((a, b) => b.y - a.y || a.x - b.x);
-    let fila = [], yFila = null;
+    let fila = [], yFila = null, cols = null;
+    // Borde derecho (en puntos del PDF) de la última aparición de un texto en el renglón.
+    const borde = (re) => {
+      let r = null;
+      fila.forEach(i => { const g = new RegExp(re.source, "gi"); let m; while ((m = g.exec(i.s))) { r = i.x + i.w * ((m.index + m[0].length) / i.s.length); if (!m[0]) break; } });
+      return r;
+    };
+    const RE_NUM = /-?\d[\d.]*,\d{2}-?/;
     const cerrar = () => {
       if (!fila.length) return;
       fila.sort((a, b) => a.x - b.x);
       let txt = "", fin = null;
       fila.forEach(i => { txt += (fin != null && i.x - fin > i.h * 0.18 ? " " : "") + i.s; fin = i.x + i.w; });
+      // Encabezado "PESOS   DOLAR": se recuerda dónde está cada columna y a cada renglón
+      // siguiente se le anota en cuál cayó su último importe.
+      const xP = borde(/PESOS/), xD = borde(/D[OÓ]LAR(ES)?/), xN = borde(RE_NUM);
+      if (xP != null && xD != null && xD > xP && xN == null) cols = { xP, xD };
+      else if (cols && xN != null) txt += Math.abs(xN - cols.xD) < Math.abs(xN - cols.xP) ? " «USD»" : " «ARS»";
       lineas.push(txt); fila = [];
     };
     its.forEach(i => { if (yFila == null || Math.abs(i.y - yFila) > Math.max(2.5, i.h * 0.45)) { cerrar(); yFila = i.y; } fila.push(i); });
@@ -797,7 +809,7 @@ function saldoBanco(b, consumos, cargos) {
   const calculado = Math.round((ant - pag + consumos + cargos) * 100) / 100;
   const dif = Math.round((calculado - b.saldoActual) * 100) / 100;
   const arrastre = Math.round((ant - pag) * 100) / 100;
-  const detalle = `consumos ${fmt(consumos)} + impuestos ${fmt(cargos)}`
+  const detalle = `consumos ${fmt(consumos)} ${cargos < 0 ? "−" : "+"} impuestos ${fmt(Math.abs(cargos))}`
     + (arrastre > 0 ? ` + ${fmt(arrastre)} que quedaba sin pagar del resumen anterior` : arrastre < 0 ? ` − ${fmt(-arrastre)} que pagaste de más el mes pasado` : "");
   return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">Saldo a pagar según el banco: <b>${fmt(b.saldoActual)}</b> `
     + (Math.abs(dif) < 0.01 ? `<span class="pos">✓ cierra</span>` : `<span class="neg">✗ con lo leído daría ${fmt(calculado)} (diferencia ${fmt(Math.abs(dif))})</span>`)
@@ -831,15 +843,16 @@ A.rvTotal = () => {
       .reduce((a, x) => a + (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0), 0);
     const cuantos = moneda => rv.items.filter(x => mon(x) === moneda && x.clase !== "cargo").length;
     const cargos = rv.items.filter(x => x.clase === "cargo");
+    const sumaCargos = moneda => cargos.filter(x => mon(x) === moneda).reduce((a, x) => a + (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0), 0);
     const b = rv.banco || {};
     const control = (leido, delBanco, moneda) => delBanco == null ? ""
       : Math.abs(leido - delBanco) < 0.01 ? ` <span class="pos">✓ coincide con el resumen</span>`
       : ` <span class="neg">✗ el resumen dice ${fmtM(delBanco, moneda)} (diferencia ${fmtM(Math.abs(leido - delBanco), moneda)})</span>`;
     $("rv-sumas").innerHTML = `Consumos en pesos: <b>${fmt(neto("ARS"))}</b> (${cuantos("ARS")})${control(neto("ARS"), b.pesos, "ARS")}`
       + (cuantos("USD") || b.usd ? `<br>Consumos en dólares: <b>${fmtM(neto("USD"), "USD")}</b> (${cuantos("USD")})${control(neto("USD"), b.usd, "USD")}` : "")
-      + (cargos.length ? `<br>Impuestos y cargos: <b>${fmt(cargos.reduce((a, x) => a + (x.monto || 0), 0))}</b> (${cargos.length})` : "")
+      + (cargos.length ? `<br>Impuestos y cargos: <b>${dosMonedas({ ARS: sumaCargos("ARS"), USD: sumaCargos("USD") })}</b> (${cargos.length})` : "")
       + `<br>Seleccionados para guardar: <b>${dosMonedas(tot)}</b> (${sel.length})`
-      + saldoBanco(b, neto("ARS"), cargos.filter(x => mon(x) === "ARS").reduce((a, x) => a + (x.monto || 0), 0));
+      + saldoBanco(b, neto("ARS"), sumaCargos("ARS"));
   }
 };
 A.guardarRevision = async () => {
