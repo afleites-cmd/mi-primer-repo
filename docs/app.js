@@ -753,8 +753,19 @@ A.cargarResumen = async () => {
     // Marcar los que ya están cargados (misma fecha y mismo monto) para no duplicar.
     // Los consumos en dólares se guardan en dólares (si la base ya lo permite).
     if (!cap.usd) items.forEach(x => { if (x.moneda === "USD") x.incluir = false; });
-    const ya = new Set(movimientos.map(m => m.fecha + "|" + mon(m) + "|" + Number(m.monto).toFixed(2)));
-    items.forEach(x => { if (x.incluir && ya.has(x.fecha + "|" + mon(x) + "|" + x.monto.toFixed(2))) { x.incluir = false; x.nota = "Ya estaba cargado"; } });
+    // Buscar los que ya están cargados para no duplicar: con la fecha de la compra o con
+    // la del vencimiento. Cada movimiento guardado "tapa" un solo renglón del resumen.
+    const clave = (fecha, m) => fecha + "|" + (m.tipo || "Egreso") + "|" + mon(m) + "|" + Number(m.monto).toFixed(2);
+    const ya = {};
+    movimientos.forEach(m => { (ya[clave(m.fecha, m)] = ya[clave(m.fecha, m)] || []).push(m.id); });
+    const tomar = k => (ya[k] && ya[k].length) ? ya[k].shift() : null;
+    items.forEach(x => {
+      if (!x.incluir) return;
+      const enVenc = banco.vencimiento ? tomar(clave(banco.vencimiento, x)) : null;
+      const enCompra = enVenc ? null : tomar(clave(x.fecha, x));
+      if (enVenc) { x.incluir = false; x.nota = "Ya estaba cargado"; }
+      else if (enCompra) { x.incluir = false; x.nota = "Ya estaba cargado"; x.existente = enCompra; }
+    });
     abrirRevision(items, { origen: "resumen", titulo: "Consumos del resumen", conFecha: true, descartadas, totales, banco });
   } catch (e) {
     abrirHoja("No pude leer el archivo", `<p class="muted">${esc(e.message || "Ocurrió un error al leer el archivo.")}</p>
@@ -766,12 +777,21 @@ A.cargarResumen = async () => {
 let rv = null;
 function abrirRevision(items, opc) {
   rv = Object.assign({ items, modoFecha: "compra", fechaFija: hoyISO() }, opc);
+  // Un resumen de tarjeta se anota por defecto en la fecha en que se paga (vencimiento).
+  if (rv.origen === "resumen" && !opc.modoFecha) {
+    rv.modoFecha = "fija";
+    if (rv.banco && rv.banco.vencimiento) rv.fechaFija = rv.banco.vencimiento;
+  }
+  const fijo = rv.modoFecha === "fija";
+  const movidos = rv.items.filter(x => x.existente).length;
   abrirHoja(rv.titulo, `
     ${rv.aviso ? `<div class="entendi">${rv.aviso}</div>` : ""}
     <p class="muted" style="margin-top:8px">Destildá lo que no quieras cargar y corregí lo que haga falta.</p>
     ${rv.conFecha ? `<label class="campo"><span>¿En qué fecha los anoto?</span>
-      <div class="seg" id="rv-modo"><button class="on" data-a="rvModo" data-m="compra">La de cada compra</button><button data-a="rvModo" data-m="fija">Todos en una fecha</button></div></label>
-      <input type="date" id="rv-fecha" class="hidden" style="margin-top:8px" value="${rv.fechaFija}">` : ""}
+      <div class="seg" id="rv-modo"><button class="${fijo ? "on" : ""}" data-a="rvModo" data-m="fija">Cuando se paga</button><button class="${fijo ? "" : "on"}" data-a="rvModo" data-m="compra">Fecha de cada compra</button></div></label>
+      <div id="rv-fija" class="${fijo ? "" : "hidden"}"><input type="date" id="rv-fecha" style="margin-top:8px" value="${rv.fechaFija}">
+        <p class="muted" style="margin-top:6px;font-size:13px">${rv.banco && rv.banco.vencimiento ? "Es el vencimiento de este resumen. " : "Poné la fecha de vencimiento del resumen. "}Todo queda en ese mes y la fecha de cada compra se anota en la descripción.</p>
+        ${movidos ? `<label class="check"><input type="checkbox" id="rv-mover" checked>Pasar también a esa fecha los ${movidos} que ya tenías cargados con la fecha de compra</label>` : ""}</div>` : ""}
     ${!cap.usd && rv.items.some(x => x.moneda === "USD") ? `<div class="aviso-box" style="margin-top:12px">Hay consumos <b>en dólares</b>. Para guardarlos en dólares falta actualizar la base una vez: cerrá esto, andá a <b>Cuenta</b> y seguí los pasos. Por ahora quedan destildados.</div>` : ""}
     ${rv.origen === "resumen" ? `<div class="card" style="margin-top:12px;padding:14px">
       <b>Para comparar con tu resumen</b><div id="rv-sumas" class="num" style="margin-top:6px;font-size:14px"></div>
@@ -829,14 +849,16 @@ A.rvSumar = t => {
   abrirRevision(opc.items, opc); $("hoja").scrollTop = scroll;
 };
 A.rvCheck = t => { t.closest(".rev").classList.toggle("off", !t.checked); A.rvTotal(); };
-A.rvModo = t => { rv.modoFecha = t.dataset.m; [...$("rv-modo").children].forEach(b => b.classList.toggle("on", b === t)); $("rv-fecha").classList.toggle("hidden", rv.modoFecha !== "fija"); };
+A.rvModo = t => { setTimeout(A.rvTotal, 0); rv.modoFecha = t.dataset.m; [...$("rv-modo").children].forEach(b => b.classList.toggle("on", b === t)); $("rv-fija").classList.toggle("hidden", rv.modoFecha !== "fija"); };
 A.rvTotal = () => {
   leerRevision();
   const sel = rv.items.filter(x => x.incluir);
   const tot = { ARS: 0, USD: 0 };
   sel.forEach(x => { tot[mon(x)] += (x.tipo === "Ingreso" ? -1 : 1) * (x.monto || 0); });
   $("rv-guardar").textContent = sel.length ? `Guardar ${sel.length} movimiento${sel.length === 1 ? "" : "s"} (suman ${dosMonedas(tot)})` : "Nada seleccionado";
-  $("rv-guardar").disabled = !sel.length;
+  const paraMover = rv.items.filter(x => x.existente && !x.incluir).length;
+  if (!sel.length && paraMover && rv.modoFecha === "fija") $("rv-guardar").textContent = `Pasar ${paraMover} movimientos a la fecha de pago`;
+  $("rv-guardar").disabled = !sel.length && !(paraMover && rv.modoFecha === "fija");
   if ($("rv-sumas")) {
     // Consumos netos (compras menos devoluciones), sin impuestos: es lo que el banco llama "Total Consumos".
     const neto = moneda => rv.items.filter(x => mon(x) === moneda && x.clase !== "cargo")
@@ -855,27 +877,41 @@ A.rvTotal = () => {
       + saldoBanco(b, neto("ARS"), sumaCargos("ARS"));
   }
 };
+// Descripción con la fecha original de la compra cuando se anota en la fecha de pago.
+function conCompra(x, fija) {
+  const d = String(x.descripcion || "").trim();
+  if (!fija || !x.fecha || x.fecha === fija || /\(compra \d/.test(d)) return d;
+  const f = fechaDe(x.fecha);
+  return `${d} (compra ${String(f.getDate()).padStart(2, "0")}/${String(f.getMonth() + 1).padStart(2, "0")})`.slice(0, 120);
+}
 A.guardarRevision = async () => {
   leerRevision();
   const sel = rv.items.filter(x => x.incluir);
   if (sel.some(x => isNaN(x.monto) || x.monto <= 0 || !x.fecha)) { $("rv-error").textContent = "Hay renglones seleccionados sin monto o sin fecha."; return; }
+  if (rv.conFecha && rv.modoFecha === "fija" && !$("rv-fecha").value) { $("rv-error").textContent = "Elegí la fecha en la que se paga el resumen."; return; }
   if (!cap.usd && sel.some(x => mon(x) === "USD")) { $("rv-error").textContent = "Para guardar consumos en dólares falta actualizar la base (pestaña Cuenta). Destildalos o actualizá primero."; return; }
   const fija = rv.conFecha && rv.modoFecha === "fija" ? $("rv-fecha").value : null;
   const filas = sel.map(x => {
-    const f = { tipo: x.tipo || "Egreso", descripcion: String(x.descripcion || "").trim(), monto: x.monto, categoria: x.categoria || "Otros", fecha: fija || x.fecha };
+    const f = { tipo: x.tipo || "Egreso", descripcion: conCompra(x, fija), monto: x.monto, categoria: x.categoria || "Otros", fecha: fija || x.fecha };
     if (cap.extras) f.origen = rv.origen;
     ponerMoneda(f, mon(x), rv.origen);
     return f;
   });
+  // Los que ya estaban cargados con la fecha de compra se pasan a la fecha de pago.
+  const mover = fija && $("rv-mover") && $("rv-mover").checked ? rv.items.filter(x => x.existente && !x.incluir) : [];
   const btn = $("rv-guardar"); btn.disabled = true; btn.textContent = "Guardando…";
+  for (const x of mover) {
+    const { error } = await sb.from("movimientos").update({ fecha: fija, descripcion: conCompra(x, fija) }).eq("id", x.existente);
+    if (error) { btn.disabled = false; A.rvTotal(); $("rv-error").textContent = "No se pudo mover un movimiento: " + traducirError(error.message); return; }
+  }
   for (let i = 0; i < filas.length; i += 200) {
     const { error } = await sb.from("movimientos").insert(filas.slice(i, i + 200));
     if (error) { btn.disabled = false; A.rvTotal(); $("rv-error").textContent = "No se pudo guardar: " + traducirError(error.message); return; }
   }
   cerrarHoja();
-  mesActual = fechaDe(filas[0].fecha); mesActual.setDate(1); mesComp = null; vista = "movs";
+  mesActual = fechaDe(fija || filas[0].fecha); mesActual.setDate(1); mesComp = null; vista = "movs";
   await cargarMovimientos();
-  toast(`Se cargaron ${filas.length} movimientos`);
+  toast(`Se cargaron ${filas.length} movimientos` + (mover.length ? ` y se movieron ${mover.length}` : "") + ` · ${nombreMes(mesActual, true)}`);
 };
 
 // ------------------------------------------------------- Exportar a Excel
