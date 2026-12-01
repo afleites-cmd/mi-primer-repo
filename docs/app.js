@@ -160,7 +160,8 @@ function traducirError(msg) {
   if (/already registered/i.test(msg)) return "Ese correo ya está registrado.";
   if (/at least 6/i.test(msg)) return "La contraseña debe tener al menos 6 caracteres.";
   if (/valid email/i.test(msg)) return "El correo no es válido.";
-  if (/Failed to fetch|NetworkError/i.test(msg)) return "No hay conexión. Revisá internet y probá de nuevo.";
+  if (/Failed to fetch|NetworkError|Load failed|FetchEvent|response is null/i.test(msg))
+    return "No se pudo conectar con la base de datos. Revisá tu internet; si sigue igual, entrá a supabase.com y fijate si el proyecto quedó en pausa (botón «Restore project»).";
   return msg;
 }
 A.recuperarPassword = async () => {
